@@ -1,29 +1,29 @@
-import { Link } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { View, Text, Pressable } from "react-native";
+import { useRouter } from "expo-router";
+import { X } from "lucide-react-native";
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+export default function Modal() {
+  const router = useRouter();
 
-export default function ModalScreen() {
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title">This is a modal</ThemedText>
-      <Link href="/" dismissTo style={styles.link}>
-        <ThemedText type="link">Go to home screen</ThemedText>
-      </Link>
-    </ThemedView>
+    <View className="flex-1 bg-white px-6 pt-16">
+      {/* Header */}
+      <View className="flex-row items-center justify-between mb-8">
+        <Text className="text-xl font-black text-slate-900 uppercase tracking-tight">
+          Info
+        </Text>
+        <Pressable
+          onPress={() => router.back()}
+          className="w-10 h-10 bg-slate-100 rounded-xl items-center justify-center"
+        >
+          <X size={18} color="#581C87" strokeWidth={2.5} />
+        </Pressable>
+      </View>
+
+      {/* Content */}
+      <Text className="text-slate-500 font-bold text-sm leading-relaxed">
+        HealthCenter Medical LMS — v1.0.0
+      </Text>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-});
