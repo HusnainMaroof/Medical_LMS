@@ -5,6 +5,7 @@ export interface Lecture {
   videoUrl: string;
   thumbnail: string;
 }
+import { UserRole } from "@/context/AppContext";
 
 export interface Course {
   id: string;
@@ -45,3 +46,45 @@ export const STATS = {
   totalCourses: 12,
   revenue: '$4,500'
 };
+
+
+
+
+export interface MockUser {
+  email: string;
+  password: string;
+  role: UserRole;
+  name: string;
+  id: string;
+}
+
+export const MOCK_USERS: MockUser[] = [
+  {
+    id: "STU-001",
+    email: "student@medlearn.com",
+    password: "student123",
+    role: "student",
+    name: "Ali Hassan",
+  },
+  {
+    id: "STU-002",
+    email: "sara@medlearn.com",
+    password: "sara123",
+    role: "student",
+    name: "Sara Khan",
+  },
+  {
+    id: "PRO-001",
+    email: "doctor@medlearn.com",
+    password: "doctor123",
+    role: "professor",
+    name: "Dr. Jalal Ahmed",
+  },
+  {
+    id: "PRO-002",
+    email: "prof@medlearn.com",
+    password: "prof123",
+    role: "professor",
+    name: "Dr. Ayesha Malik",
+  },
+];

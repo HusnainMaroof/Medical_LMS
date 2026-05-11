@@ -1,5 +1,8 @@
 import "../global.css";
 // ❌ Remove this line → import "react-native-reanimated";
+import Toast from "react-native-toast-message";
+import { MotiView } from "moti";
+import { View, Text } from "react-native";
 import { Slot } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -24,6 +27,7 @@ export default function RootLayout() {
         <AuthProvider>
           <Slot />
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+          <Toast />
         </AuthProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
