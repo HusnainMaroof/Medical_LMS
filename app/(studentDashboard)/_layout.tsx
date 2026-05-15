@@ -158,14 +158,14 @@ export default function StudentDashboardLayout() {
         }}
       />
 
-      <Tabs.Screen
+      {/* <Tabs.Screen
         name="profile"
         options={{
           tabBarIcon: ({ focused }) => (
             <TabIcon icon={UserCircle} label="Profile" focused={focused} />
           ),
         }}
-      />
+      /> */}
     </Tabs>
   );
 }

@@ -1,298 +1,265 @@
 /**
- * app/(student)/home/index.tsx
- * Student dashboard / home screen.
+ * app/(studentDashboard)/home/index.tsx
+ * Clean, minimal student dashboard.
+ * NativeWind v4 + Moti + MMKV sync reads.
  */
 
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
+import React, { useState, useCallback } from "react";
+import { View, Text, ScrollView, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { MotiView } from "moti";
-import { BookOpen, Flame, Clock, TrendingUp, Bell } from "lucide-react-native";
-
+import {
+  BookOpen,
+  CheckCircle2,
+  Download,
+  TrendingUp,
+} from "lucide-react-native";
 
 import {
-  C,
-  ProgressRing,
+  getCompletedLectures,
+  getDownloadedLectures,
+  getTotalDownloadedMB,
+  getVideoProgress,
+} from "@/utils/storage";
+import {
   StatCard,
   SectionHeader,
   RecentLectureCard,
   ClassCard,
 } from "@/components/student/StudentCards";
-import { ENROLLED_CLASSES, RECENT_LECTURES, STUDENT_PROFILE } from "@/Mock Data/studentData";
+import { CLASS_MAP, CLASSES, DEVICE_STORAGE_TOTAL_MB, formatFileSize, getLecturesForClass, LECTURES } from "@/Mock Data/studentData";
 
-export default function StudentHomeScreen() {
+export default function HomeScreen() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Simulate async data load (replace with real API call)
-    const t = setTimeout(() => setLoading(false), 400);
-    return () => clearTimeout(t);
-  }, []);
+  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
+  const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set());
+  const [downloadedMB, setDownloadedMB] = useState(0);
 
+  useFocusEffect(
+    useCallback(() => {
+      setCompletedIds(getCompletedLectures());
+      setDownloadedIds(getDownloadedLectures());
+      setDownloadedMB(getTotalDownloadedMB());
+    }, []),
+  );
+
+  // ─── Stats ──────────────────────────────────────────────────────────────────
+  const totalLectures = LECTURES.length;
+  const completedCount = completedIds.size;
+  const downloadedCount = downloadedIds.size;
   const overallPercent =
-    STUDENT_PROFILE.totalLectures > 0
-      ? Math.round(
-          (STUDENT_PROFILE.completedLectures / STUDENT_PROFILE.totalLectures) *
-            100,
-        )
-      : 0;
+    totalLectures > 0 ? Math.round((completedCount / totalLectures) * 100) : 0;
 
-  // In-progress classes (not yet 100%)
-  const inProgressClasses = ENROLLED_CLASSES.filter(
-    (c) => c.completedLectures < c.totalLectures,
-  ).slice(0, 3);
+  // ─── Recent lectures (last 4 with any progress) ─────────────────────────────
+  const recentLectures = LECTURES.filter(
+    (l) => getVideoProgress(l.id) > 0,
+  ).slice(0, 4);
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator color={C.green} size="large" />
-      </SafeAreaView>
-    );
-  }
+  // ─── In-progress classes (partial completion) ───────────────────────────────
+  const inProgressClasses = CLASSES.filter((cls) => {
+    const lectures = getLecturesForClass(cls.id);
+    const done = lectures.filter((l) => completedIds.has(l.id)).length;
+    return done > 0 && done < lectures.length;
+  }).slice(0, 3);
+
+  const greeting = (() => {
+    const h = new Date().getHours();
+    if (h < 12) return "Good morning";
+    if (h < 17) return "Good afternoon";
+    return "Good evening";
+  })();
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-gray-50">
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Header ── */}
+        {/* ── Header ────────────────────────────────────────────────────────── */}
         <MotiView
           from={{ opacity: 0, translateY: -10 }}
           animate={{ opacity: 1, translateY: 0 }}
           transition={{ type: "timing", duration: 400 }}
-          style={styles.header}
+          className="pt-4 pb-6"
         >
-          <View>
-            <Text style={styles.greeting}>Good morning 👋</Text>
-            <Text style={styles.name}>{STUDENT_PROFILE.name}</Text>
-            <Text style={styles.program}>{STUDENT_PROFILE.program}</Text>
-          </View>
-          <Pressable style={styles.bellBtn} hitSlop={8}>
-            <Bell size={22} color={C.textPrimary} />
-          </Pressable>
+          <Text className="text-gray-400 text-sm">{greeting} 👋</Text>
+          <Text className="text-gray-900 text-2xl font-bold mt-1">
+            Dr. Hussnain
+          </Text>
         </MotiView>
 
-        {/* ── Overall Progress Banner ── */}
+        {/* ── Overall progress banner ───────────────────────────────────────── */}
         <MotiView
           from={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ type: "timing", duration: 400, delay: 100 }}
-          style={styles.progressBanner}
+          transition={{ type: "timing", duration: 450 }}
+          className="rounded-3xl p-5 mb-6 overflow-hidden"
+          style={{ backgroundColor: "#6366F1" }}
         >
-          <View style={styles.progressBannerLeft}>
-            <Text style={styles.bannerLabel}>Overall Progress</Text>
-            <Text style={styles.bannerPercent}>{overallPercent}%</Text>
-            <Text style={styles.bannerSub}>
-              {STUDENT_PROFILE.completedLectures} of{" "}
-              {STUDENT_PROFILE.totalLectures} lectures
-            </Text>
-            <View style={styles.bannerBarTrack}>
-              <View
-                style={[styles.bannerBarFill, { width: `${overallPercent}%` }]}
-              />
+          <View className="flex-row items-center justify-between mb-4">
+            <View>
+              <Text className="text-indigo-200 text-sm font-medium">
+                Overall Progress
+              </Text>
+              <Text className="text-white text-4xl font-black mt-1">
+                {overallPercent}%
+              </Text>
             </View>
+            <TrendingUp size={40} color="rgba(255,255,255,0.3)" />
           </View>
-          <ProgressRing
-            percent={overallPercent}
-            size={88}
-            strokeWidth={7}
-            color="#FFFFFF"
-            bg="rgba(255,255,255,0.25)"
-          />
+          <View className="h-2 bg-white/20 rounded-full overflow-hidden">
+            <MotiView
+              from={{ width: "0%" }}
+              animate={{ width: `${overallPercent}%` as any }}
+              transition={{ type: "timing", duration: 800, delay: 200 }}
+              style={{
+                height: "100%",
+                backgroundColor: "#ffffff",
+                borderRadius: 999,
+              }}
+            />
+          </View>
+          <Text className="text-indigo-100 text-xs mt-2">
+            {completedCount} of {totalLectures} lectures complete
+          </Text>
         </MotiView>
 
-        {/* ── Stats Row ── */}
-        <View style={styles.statsRow}>
+        {/* ── Stats row ─────────────────────────────────────────────────────── */}
+        <View className="flex-row mb-6 -mx-1">
           <StatCard
-            label="Day Streak"
-            value={`${STUDENT_PROFILE.streak}🔥`}
-            icon={<Flame size={18} color={C.green} />}
+            label="Classes"
+            value={CLASSES.length}
+            icon={<BookOpen size={18} color="#6366F1" />}
+            accent="#6366F1"
             index={0}
           />
           <StatCard
-            label="Hours Studied"
-            value={STUDENT_PROFILE.totalHours}
-            icon={<Clock size={18} color={C.green} />}
+            label="Completed"
+            value={completedCount}
+            icon={<CheckCircle2 size={18} color="#10B981" />}
+            accent="#10B981"
             index={1}
           />
           <StatCard
-            label="Courses"
-            value={ENROLLED_CLASSES.length}
-            icon={<BookOpen size={18} color={C.green} />}
+            label="Downloads"
+            value={downloadedCount}
+            icon={<Download size={18} color="#F59E0B" />}
+            accent="#F59E0B"
             index={2}
           />
         </View>
 
-        {/* ── Continue Watching ── */}
-        {RECENT_LECTURES.length > 0 && (
-          <View style={styles.section}>
-            <SectionHeader
-              title="Continue Watching"
-              actionLabel="See all"
-              onAction={() => router.push("/(student)/classes" as any)}
-            />
-            {RECENT_LECTURES.map((lec, i) => (
-              <RecentLectureCard
-                key={lec.id}
-                title={lec.title}
-                className={lec.className}
-                duration={lec.duration}
-                classColor={lec.classColor}
-                index={i}
-                onPress={() =>
-                  router.push(
-                    `/(student)/classes/${lec.classId}/lecture/${lec.id}` as any,
-                  )
-                }
-              />
-            ))}
+        {/* ── Continue watching ─────────────────────────────────────────────── */}
+        {recentLectures.length > 0 && (
+          <View className="mb-6">
+            <SectionHeader title="Continue Watching" />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingRight: 8 }}
+            >
+              {recentLectures.map((lec, i) => {
+                const cls = CLASS_MAP[lec.classId];
+                const posSeconds = getVideoProgress(lec.id);
+                const progress = Math.round(
+                  (posSeconds / lec.durationSeconds) * 100,
+                );
+                return (
+                  <React.Fragment key={lec.id}>
+                    <RecentLectureCard
+                      lecture={lec}
+                      className={cls?.title ?? ""}
+                      accent={cls?.accent ?? "#6366F1"}
+                      progress={progress}
+                      onPress={() =>
+                        router.push({
+                          pathname:
+                            "/(studentDashboard)/classes/[classId]/lecture/[lectureId]",
+                          params: { classId: lec.classId, lectureId: lec.id },
+                        })
+                      }
+                      index={i}
+                    />
+                  </React.Fragment>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
 
-        {/* ── In-Progress Classes ── */}
+        {/* ── In-progress classes ───────────────────────────────────────────── */}
         {inProgressClasses.length > 0 && (
-          <View style={styles.section}>
+          <View className="mb-6">
             <SectionHeader
               title="In Progress"
-              actionLabel="All classes"
-              onAction={() => router.push("/(student)/classes" as any)}
+              onSeeAll={() => router.push("/(studentDashboard)/classes")}
             />
-            {inProgressClasses.map((cls, i) => (
-              <ClassCard
-                key={cls.id}
-                item={cls}
-                index={i}
-                onPress={() => router.push(`/(student)/classes/${cls.id}` as any)}
-              />
-            ))}
+            {inProgressClasses.map((cls, i) => {
+              const lectures = getLecturesForClass(cls.id);
+              const done = lectures.filter((l) =>
+                completedIds.has(l.id),
+              ).length;
+              return (
+                <React.Fragment key={cls.id}>
+                  <ClassCard
+                    courseClass={cls}
+                    completedCount={done}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/(studentDashboard)/classes/[classId]",
+                        params: { classId: cls.id },
+                      })
+                    }
+                    index={i}
+                  />
+                </React.Fragment>
+              );
+            })}
           </View>
         )}
 
-        {/* Bottom spacing */}
-        <View style={{ height: 32 }} />
+        {/* ── Storage usage ─────────────────────────────────────────────────── */}
+        {downloadedMB > 0 && (
+          <MotiView
+            from={{ opacity: 0, translateY: 8 }}
+            animate={{ opacity: 1, translateY: 0 }}
+            transition={{ type: "timing", duration: 400, delay: 200 }}
+            className="bg-white rounded-2xl p-4 shadow-sm"
+          >
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="text-gray-900 text-sm font-bold">
+                Storage Used
+              </Text>
+              <Text className="text-gray-400 text-xs">
+                {formatFileSize(downloadedMB)} /{" "}
+                {formatFileSize(DEVICE_STORAGE_TOTAL_MB)}
+              </Text>
+            </View>
+            <View className="h-2 bg-gray-100 rounded-full overflow-hidden">
+              <MotiView
+                animate={{
+                  width: `${Math.min(
+                    (downloadedMB / DEVICE_STORAGE_TOTAL_MB) * 100,
+                    100,
+                  )}%` as any,
+                }}
+                transition={{ type: "timing", duration: 600 }}
+                style={{
+                  height: "100%",
+                  backgroundColor:
+                    downloadedMB / DEVICE_STORAGE_TOTAL_MB > 0.8
+                      ? "#EF4444"
+                      : "#6366F1",
+                  borderRadius: 999,
+                }}
+              />
+            </View>
+          </MotiView>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: C.bg,
-  },
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: C.bg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    paddingTop: 4,
-  },
-  greeting: {
-    fontSize: 13,
-    color: C.textSecondary,
-    marginBottom: 2,
-  },
-  name: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: C.textPrimary,
-  },
-  program: {
-    fontSize: 13,
-    color: C.textSecondary,
-    marginTop: 2,
-  },
-  bellBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: C.white,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  progressBanner: {
-    backgroundColor: C.green,
-    borderRadius: 20,
-    padding: 22,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    shadowColor: C.green,
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
-  },
-  progressBannerLeft: {
-    flex: 1,
-    marginRight: 16,
-  },
-  bannerLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.8)",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  bannerPercent: {
-    fontSize: 36,
-    fontWeight: "800",
-    color: C.white,
-    lineHeight: 42,
-  },
-  bannerSub: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.75)",
-    marginBottom: 12,
-  },
-  bannerBarTrack: {
-    height: 6,
-    backgroundColor: "rgba(255,255,255,0.3)",
-    borderRadius: 3,
-    overflow: "hidden",
-  },
-  bannerBarFill: {
-    height: "100%",
-    backgroundColor: C.white,
-    borderRadius: 3,
-  },
-  statsRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 28,
-  },
-  section: {
-    marginBottom: 28,
-  },
-});

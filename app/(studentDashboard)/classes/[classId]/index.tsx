@@ -1,336 +1,244 @@
 /**
- * app/(student)/classes/[classId]/index.tsx
- * Class detail — info + full lecture list for that class.
+ * app/(studentDashboard)/classes/[classId]/index.tsx
+ * Class detail: hero banner + lecture list with download progress.
+ * NativeWind v4 + Moti + MMKV sync.
  */
 
-import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useState, useCallback, useRef } from "react";
 import {
-  ArrowLeft,
-  BookOpen,
-  Star,
-  Users
-} from "lucide-react-native";
-import { MotiView } from "moti";
-import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
   View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import { MotiView } from "moti";
 import {
-  C,
-  LectureRow,
-  ProgressRing,
-  SectionHeader,
-} from "@/components/student/StudentCards";
-import { CLASS_DETAIL_MAP, LECTURES_BY_CLASS } from "@/Mock Data/studentData";
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  BookOpen,
+  User,
+  Clock,
+} from "lucide-react-native";
+
+
 import {
   getCompletedLectures,
   getDownloadedLectures,
+  toggleDownload,
+  getDownloadProgress,
+  setDownloadProgress,
+  clearDownloadProgress,
   recordClassOpened,
 } from "@/utils/storage";
+import { LectureRow, ProgressRing } from "@/components/student/StudentCards";
+import { CLASS_MAP, getLecturesForClass, SUBJECT_MAP } from "@/Mock Data/studentData";
+
+// ─── Download simulation ──────────────────────────────────────────────────────
+// Simulates a realistic download with variable speed chunks.
+
+function simulateDownload(
+  lectureId: string,
+  onProgress: (p: number) => void,
+  onDone: () => void
+): () => void {
+  let cancelled = false;
+  let progress = 0;
+
+  const tick = () => {
+    if (cancelled) return;
+    // variable chunk size 2-7% per tick for realism
+    const chunk = 2 + Math.random() * 5;
+    progress = Math.min(progress + chunk, 100);
+    setDownloadProgress(lectureId, progress);
+    onProgress(progress);
+    if (progress >= 100) {
+      onDone();
+    } else {
+      setTimeout(tick, 150 + Math.random() * 100);
+    }
+  };
+
+  setTimeout(tick, 200);
+  return () => { cancelled = true; };
+}
 
 export default function ClassDetailScreen() {
   const { classId } = useLocalSearchParams<{ classId: string }>();
   const router = useRouter();
 
+  const courseClass = CLASS_MAP[classId ?? ""];
+  const lectures = getLecturesForClass(classId ?? "");
+
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
   const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  // Map of lectureId → download progress (0-100) or null
+  const [downloadProgress, setDownloadProgressState] = useState<
+    Record<string, number | null>
+  >({});
 
-  const detail = CLASS_DETAIL_MAP[classId];
-  const lectures = LECTURES_BY_CLASS[classId] ?? [];
+  // Keep cancel functions for in-flight downloads
+  const cancelRefs = useRef<Record<string, (() => void) | null>>({});
 
-  useEffect(() => {
-    async function load() {
-      const [c, d] = await Promise.all([
-        getCompletedLectures(),
-        getDownloadedLectures(),
-      ]);
-      setCompletedIds(c);
-      setDownloadedIds(d);
-      await recordClassOpened(classId);
-      setLoading(false);
-    }
-    load();
-  }, [classId]);
+  useFocusEffect(
+    useCallback(() => {
+      if (classId) recordClassOpened(classId);
+      setCompletedIds(getCompletedLectures());
+      setDownloadedIds(getDownloadedLectures());
+    }, [classId])
+  );
 
-  if (loading) {
+  if (!courseClass) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator color={C.green} size="large" />
-      </SafeAreaView>
-    );
-  }
-
-  if (!detail) {
-    return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.notFound}>
-          <Text style={styles.notFoundText}>Class not found</Text>
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Text style={styles.backBtnText}>Go back</Text>
-          </Pressable>
-        </View>
+      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center">
+        <Text className="text-gray-400">Class not found</Text>
       </SafeAreaView>
     );
   }
 
   const completedCount = lectures.filter((l) => completedIds.has(l.id)).length;
-  const percent =
-    lectures.length > 0
-      ? Math.round((completedCount / lectures.length) * 100)
-      : 0;
+  const totalCount = lectures.length;
+  const percent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const subject = SUBJECT_MAP[courseClass.subjectId];
+
+  const handleDownloadToggle = (lectureId: string) => {
+    if (downloadedIds.has(lectureId)) {
+      // Already downloaded → delete
+      toggleDownload(lectureId);
+      setDownloadedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(lectureId);
+        return next;
+      });
+      clearDownloadProgress(lectureId);
+      return;
+    }
+
+    const inProgress = downloadProgress[lectureId] !== null && downloadProgress[lectureId] !== undefined;
+    if (inProgress) {
+      // Cancel in-flight download
+      cancelRefs.current[lectureId]?.();
+      cancelRefs.current[lectureId] = null;
+      clearDownloadProgress(lectureId);
+      setDownloadProgressState((prev) => ({ ...prev, [lectureId]: null }));
+      return;
+    }
+
+    // Start download
+    setDownloadProgressState((prev) => ({ ...prev, [lectureId]: 0 }));
+
+    const cancel = simulateDownload(
+      lectureId,
+      (p) => {
+        setDownloadProgressState((prev) => ({ ...prev, [lectureId]: p }));
+      },
+      () => {
+        // Download complete
+        toggleDownload(lectureId);
+        setDownloadedIds((prev) => new Set([...prev, lectureId]));
+        setDownloadProgressState((prev) => ({ ...prev, [lectureId]: null }));
+        clearDownloadProgress(lectureId);
+        cancelRefs.current[lectureId] = null;
+      }
+    );
+
+    cancelRefs.current[lectureId] = cancel;
+  };
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-gray-50">
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
+        className="flex-1"
+        contentContainerStyle={{ paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Hero ── */}
+        {/* ── Hero ─────────────────────────────────────────────────────────── */}
         <MotiView
           from={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ type: "timing", duration: 400 }}
-          style={[styles.hero, { backgroundColor: detail.coverColor }]}
+          className="px-5 pt-4 pb-6"
+          style={{ backgroundColor: courseClass.accent }}
         >
-          <Pressable onPress={() => router.back()} style={styles.backIconBtn}>
-            <ArrowLeft size={20} color={C.white} />
-          </Pressable>
+          {/* Back button */}
+          <TouchableOpacity
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-white/20 items-center justify-center mb-5"
+          >
+            <ArrowLeft size={18} color="#fff" />
+          </TouchableOpacity>
 
-          <View style={styles.heroContent}>
-            <View style={styles.heroLeft}>
-              <View style={styles.heroPill}>
-                <Text style={styles.heroPillText}>{detail.tag}</Text>
-              </View>
-              <Text style={styles.heroTitle}>{detail.title}</Text>
-              <Text style={styles.heroProfessor}>{detail.professor}</Text>
+          {/* Subject pill */}
+          {subject && (
+            <View className="self-start bg-white/20 rounded-full px-3 py-1 mb-3">
+              <Text className="text-white text-xs font-semibold">{subject.title}</Text>
             </View>
-            <View style={styles.heroRing}>
-              <ProgressRing
-                percent={percent}
-                size={72}
-                strokeWidth={6}
-                color="#FFFFFF"
-                bg="rgba(255,255,255,0.3)"
+          )}
+
+          <Text className="text-white text-2xl font-bold leading-snug mb-1">
+            {courseClass.title}
+          </Text>
+          <Text className="text-white/70 text-sm mb-5">
+            {courseClass.description}
+          </Text>
+
+          <View className="flex-row items-center gap-4">
+            <View className="flex-row items-center gap-1">
+              <User size={13} color="rgba(255,255,255,0.7)" />
+              <Text className="text-white/70 text-xs">{courseClass.instructor}</Text>
+            </View>
+            <View className="flex-row items-center gap-1">
+              <BookOpen size={13} color="rgba(255,255,255,0.7)" />
+              <Text className="text-white/70 text-xs">{totalCount} lectures</Text>
+            </View>
+          </View>
+
+          {/* Progress bar */}
+          <View className="mt-5">
+            <View className="flex-row items-center justify-between mb-1.5">
+              <Text className="text-white/70 text-xs">Progress</Text>
+              <Text className="text-white text-xs font-bold">{percent}%</Text>
+            </View>
+            <View className="h-1.5 bg-white/20 rounded-full overflow-hidden">
+              <MotiView
+                from={{ width: "0%" }}
+                animate={{ width: `${percent}%` as any }}
+                transition={{ type: "timing", duration: 700, delay: 100 }}
+                style={{ height: "100%", backgroundColor: "#fff", borderRadius: 999 }}
               />
-              <Text style={styles.heroPercent}>{percent}%</Text>
             </View>
-          </View>
-
-          {/* Meta row */}
-          <View style={styles.heroMeta}>
-            <View style={styles.heroMetaItem}>
-              <Users size={13} color="rgba(255,255,255,0.8)" />
-              <Text style={styles.heroMetaText}>
-                {detail.students} students
-              </Text>
-            </View>
-            <View style={styles.heroMetaDot} />
-            <View style={styles.heroMetaItem}>
-              <Star size={13} color="rgba(255,255,255,0.8)" />
-              <Text style={styles.heroMetaText}>{detail.rating}</Text>
-            </View>
-            <View style={styles.heroMetaDot} />
-            <View style={styles.heroMetaItem}>
-              <BookOpen size={13} color="rgba(255,255,255,0.8)" />
-              <Text style={styles.heroMetaText}>
-                {completedCount}/{lectures.length} done
-              </Text>
-            </View>
+            <Text className="text-white/60 text-xs mt-1.5">
+              {completedCount}/{totalCount} completed
+            </Text>
           </View>
         </MotiView>
 
-        {/* ── Description ── */}
-        <MotiView
-          from={{ opacity: 0, translateY: 10 }}
-          animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: "timing", duration: 350, delay: 100 }}
-          style={styles.descriptionCard}
-        >
-          <Text style={styles.descriptionTitle}>About this course</Text>
-          <Text style={styles.descriptionBody}>{detail.description}</Text>
-        </MotiView>
-
-        {/* ── Lectures ── */}
-        <View style={styles.lecturesSection}>
-          <SectionHeader title={`Lectures (${lectures.length})`} />
+        {/* ── Lectures ──────────────────────────────────────────────────────── */}
+        <View className="px-5 pt-5">
+          <Text className="text-gray-900 text-base font-bold mb-3">Lectures</Text>
           {lectures.map((lec, i) => (
-            <LectureRow
-              key={lec.id}
-              lecture={{ ...lec, isCompleted: completedIds.has(lec.id) }}
-              isDownloaded={downloadedIds.has(lec.id)}
-              index={i}
-              onPress={() =>
-                router.push(
-                  `/(student)/classes/${classId}/lecture/${lec.id}` as any,
-                )
-              }
-            />
+            <React.Fragment key={lec.id}>
+              <LectureRow
+                lecture={{ ...lec, isCompleted: completedIds.has(lec.id) }}
+                isDownloaded={downloadedIds.has(lec.id)}
+                downloadProgress={downloadProgress[lec.id] ?? null}
+                index={i}
+                onPress={() =>
+                  router.push({
+                    pathname:
+                      "/(studentDashboard)/classes/[classId]/lecture/[lectureId]",
+                    params: { classId, lectureId: lec.id },
+                  })
+                }
+                onDownloadToggle={() => handleDownloadToggle(lec.id)}
+              />
+            </React.Fragment>
           ))}
         </View>
-
-        <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: C.bg,
-  },
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: C.bg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 20,
-  },
-  notFound: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  notFoundText: {
-    fontSize: 16,
-    color: C.textSecondary,
-  },
-  backBtn: {
-    backgroundColor: C.green,
-    borderRadius: 10,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-  },
-  backBtnText: {
-    color: C.white,
-    fontWeight: "700",
-  },
-
-  // Hero
-  hero: {
-    paddingTop: 14,
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    marginBottom: 16,
-  },
-  backIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "rgba(0,0,0,0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  heroContent: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: 16,
-  },
-  heroLeft: {
-    flex: 1,
-    marginRight: 16,
-    gap: 6,
-  },
-  heroPill: {
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(255,255,255,0.25)",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  heroPillText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: C.white,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  heroTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: C.white,
-    lineHeight: 26,
-  },
-  heroProfessor: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
-  },
-  heroRing: {
-    alignItems: "center",
-    gap: 2,
-  },
-  heroPercent: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: C.white,
-  },
-  heroMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  heroMetaItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  heroMetaText: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.8)",
-  },
-  heroMetaDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.4)",
-  },
-
-  // Description
-  descriptionCard: {
-    marginHorizontal: 20,
-    backgroundColor: C.white,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 24,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-    gap: 8,
-  },
-  descriptionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: C.textPrimary,
-  },
-  descriptionBody: {
-    fontSize: 13,
-    color: C.textSecondary,
-    lineHeight: 20,
-  },
-
-  // Lectures
-  lecturesSection: {
-    paddingHorizontal: 20,
-  },
-});

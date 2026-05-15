@@ -56,12 +56,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser({ email, role, id, name });
   };
 
-  useEffect(() => {
-    // For demo purposes, auto-login the mock user after 1.5s
-    const t = setTimeout(() => {
-      setUser(mockUser);
-    }, 1500);
-  });
+  // useEffect(() => {
+  //   // For demo purposes, auto-login the mock user after 1.5s
+  //   const t = setTimeout(() => {
+  //     setUser(mockUser);
+  //   }, 1500);
+  // });
   const logout = () => setUser(null);
 
   return (

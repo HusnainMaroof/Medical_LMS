@@ -1,8 +1,9 @@
 /**
- * app/(student)/classes/[classId]/_layout.tsx
- * Stack for a single class — class detail + lecture player.
+ * app/(studentDashboard)/classes/[classId]/_layout.tsx
+ * Owns:
+ *   index              → class detail
+ *   lecture/[lectureId] → video player (fullscreen modal)
  */
-
 import { Stack } from "expo-router";
 
 export default function ClassIdLayout() {
@@ -11,19 +12,16 @@ export default function ClassIdLayout() {
       screenOptions={{
         headerShown: false,
         animation: "slide_from_right",
-        contentStyle: { backgroundColor: "#F7F8FC" },
+        contentStyle: { backgroundColor: "#F9FAFB" },
       }}
     >
-      {/* Class detail */}
       <Stack.Screen name="index" />
-
-      {/* Lecture player — fullscreen modal with dark bg */}
       <Stack.Screen
         name="lecture/[lectureId]"
         options={{
-          animation: "fade",
+          animation: "slide_from_bottom",
           presentation: "fullScreenModal",
-          contentStyle: { backgroundColor: "#000000" },
+          contentStyle: { backgroundColor: "#030712" },
         }}
       />
     </Stack>
