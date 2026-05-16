@@ -6,10 +6,13 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
+  Modal,
+  FlatList,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MotiView } from "moti";
 import * as Haptics from "expo-haptics";
+import Toast from "react-native-toast-message";
 import {
   BookOpen,
   UserPlus,
@@ -17,7 +20,14 @@ import {
   GraduationCap,
   CreditCard,
   Ban,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Layers,
 } from "lucide-react-native";
+
+import type { BatchListItem } from "@/type/professor.type";
+import { useCreateStudent, useCreateSubject, useProfessorBatches } from "@/hooks/useProfQuery";
 
 // ── tokens ─────────────────────────────────────────────────
 const C = {
@@ -35,6 +45,8 @@ const C = {
   textSecondary: "#64748B",
   disabledBg: "#F1F5F9",
   disabledText: "#CBD5E1",
+  red: "#EF4444",
+  redFaint: "#FEF2F2",
 };
 
 // ── field label ────────────────────────────────────────────
@@ -66,6 +78,8 @@ function StyledInput({
   hasValue,
   keyboardType,
   autoCapitalize,
+  secureTextEntry,
+  rightElement,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -76,6 +90,8 @@ function StyledInput({
   hasValue?: boolean;
   keyboardType?: "default" | "email-address" | "numeric";
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  secureTextEntry?: boolean;
+  rightElement?: React.ReactNode;
 }) {
   return (
     <MotiView
@@ -87,7 +103,14 @@ function StyledInput({
             : C.inputBorder,
       }}
       transition={{ type: "timing", duration: 200 }}
-      style={{ borderRadius: 16, borderWidth: 1.5, overflow: "hidden" }}
+      style={{
+        borderRadius: 16,
+        borderWidth: 1.5,
+        overflow: "hidden",
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: C.card,
+      }}
     >
       <TextInput
         value={value}
@@ -98,8 +121,9 @@ function StyledInput({
         placeholderTextColor={C.muted}
         keyboardType={keyboardType ?? "default"}
         autoCapitalize={autoCapitalize ?? "sentences"}
+        secureTextEntry={secureTextEntry}
         style={{
-          backgroundColor: C.card,
+          flex: 1,
           paddingHorizontal: 16,
           height: 54,
           fontSize: 15,
@@ -107,7 +131,166 @@ function StyledInput({
           color: C.textPrimary,
         }}
       />
+      {rightElement && (
+        <View style={{ paddingRight: 14 }}>{rightElement}</View>
+      )}
     </MotiView>
+  );
+}
+
+// ── batch picker ───────────────────────────────────────────
+function BatchPicker({
+  batches,
+  selectedId,
+  onSelect,
+  loading,
+}: {
+  batches: BatchListItem[];
+  selectedId: string;
+  onSelect: (batch: BatchListItem) => void;
+  loading: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = batches.find((b) => b.id === selectedId);
+
+  return (
+    <>
+      <Pressable
+        onPress={() => {
+          if (!loading && batches.length > 0) {
+            Haptics.selectionAsync();
+            setOpen(true);
+          }
+        }}
+      >
+        <MotiView
+          animate={{
+            borderColor: selectedId ? C.greenBorder : C.inputBorder,
+          }}
+          transition={{ type: "timing", duration: 200 }}
+          style={{
+            borderRadius: 16,
+            borderWidth: 1.5,
+            backgroundColor: C.card,
+            height: 54,
+            paddingHorizontal: 16,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={C.green} />
+          ) : (
+            <>
+              <Text
+                style={{
+                  fontSize: 15,
+                  fontWeight: "500",
+                  color: selected ? C.textPrimary : C.muted,
+                  flex: 1,
+                }}
+                numberOfLines={1}
+              >
+                {selected ? selected.name : "Select a batch…"}
+              </Text>
+              <ChevronDown size={18} color={C.muted} strokeWidth={2} />
+            </>
+          )}
+        </MotiView>
+      </Pressable>
+
+      {/* dropdown modal */}
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <Pressable
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }}
+          onPress={() => setOpen(false)}
+        >
+          <View
+            style={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              backgroundColor: C.card,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              paddingTop: 20,
+              paddingBottom: 36,
+              maxHeight: "60%",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 14,
+                fontWeight: "700",
+                color: C.label,
+                textTransform: "uppercase",
+                letterSpacing: 1.1,
+                marginBottom: 16,
+                paddingHorizontal: 20,
+              }}
+            >
+              Select Batch
+            </Text>
+            <FlatList
+              data={batches}
+              keyExtractor={(b) => b.id}
+              renderItem={({ item }) => {
+                const isSelected = item.id === selectedId;
+                return (
+                  <Pressable
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      onSelect(item);
+                      setOpen(false);
+                    }}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingHorizontal: 20,
+                      paddingVertical: 16,
+                      backgroundColor: isSelected ? C.greenFaint : C.card,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontSize: 15,
+                          fontWeight: isSelected ? "700" : "500",
+                          color: isSelected ? C.green : C.textPrimary,
+                        }}
+                      >
+                        {item.name}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: C.muted,
+                          marginTop: 2,
+                        }}
+                      >
+                        {item._count.subjects} subjects ·{" "}
+                        {item._count.enrollments} students
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <Check size={18} color={C.green} strokeWidth={2.5} />
+                    )}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -132,7 +315,7 @@ function SaveButton({
   const active = !disabled && !saving;
 
   return (
-    <Pressable onPress={onPress} disabled={disabled}>
+    <Pressable onPress={onPress} disabled={disabled || saving}>
       <MotiView
         animate={{
           backgroundColor: saved ? C.green : active ? C.green : C.disabledBg,
@@ -181,26 +364,61 @@ function SaveButton({
   );
 }
 
-// ── add subject ────────────────────────────────────────────
+// ── add subject form ───────────────────────────────────────
 function AddSubjectForm() {
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [selectedBatchId, setSelectedBatchId] = useState("");
   const [nameFocused, setNameFocused] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [descFocused, setDescFocused] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const { data: batches = [], isLoading: batchesLoading } =
+    useProfessorBatches();
+  const { mutate: createSubject, isPending: saving } = useCreateSubject();
+
+  const selectedBatch = batches.find((b) => b.id === selectedBatchId);
+  const canSave = !!name.trim() && !!selectedBatchId && !saving;
+
   const handleSave = () => {
-    if (!name) return;
-    setSaving(true);
+    if (!canSave) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setTimeout(() => {
-      setSaving(false);
-      setSaved(true);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTimeout(() => {
-        setSaved(false);
-        setName("");
-      }, 2000);
-    }, 1500);
+
+    createSubject(
+      {
+        batchId: selectedBatchId,
+        input: {
+          name: name.trim(),
+          ...(description.trim() && { description: description.trim() }),
+        },
+      },
+      {
+        onSuccess: () => {
+          setSaved(true);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          Toast.show({
+            type: "success",
+            text1: "Subject Created",
+            text2: `"${name}" added to ${selectedBatch?.name}`,
+          });
+          setTimeout(() => {
+            setSaved(false);
+            setName("");
+            setDescription("");
+            setSelectedBatchId("");
+          }, 2000);
+        },
+        onError: (err: any) => {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          Toast.show({
+            type: "error",
+            text1: "Failed to create subject",
+            text2:
+              err?.response?.data?.message ?? "Something went wrong",
+          });
+        },
+      },
+    );
   };
 
   return (
@@ -233,8 +451,11 @@ function AddSubjectForm() {
         >
           <BookOpen size={26} color="#fff" strokeWidth={2} />
         </View>
-        <Text style={{ fontSize: 15, fontWeight: "700", color: C.textPrimary }}>
+        <Text
+          style={{ fontSize: 15, fontWeight: "700", color: C.textPrimary }}
+        >
           New Subject
+          {selectedBatch ? ` — ${selectedBatch.name}` : ""}
         </Text>
         <Text
           style={{
@@ -244,15 +465,39 @@ function AddSubjectForm() {
             lineHeight: 18,
           }}
         >
-          Enter the subject name and tap Add Subject to create it.
+          {selectedBatch
+            ? `Adding to ${selectedBatch.name} · ${selectedBatch._count.subjects} subjects so far`
+            : "Select a batch first, then name your subject."}
         </Text>
+      </MotiView>
+
+      {/* batch picker */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "timing", duration: 380, delay: 100 }}
+      >
+        <FieldLabel text="Add to Batch" />
+        <BatchPicker
+          batches={batches}
+          selectedId={selectedBatchId}
+          onSelect={(b) => setSelectedBatchId(b.id)}
+          loading={batchesLoading}
+        />
+        {!batchesLoading && batches.length === 0 && (
+          <Text
+            style={{ fontSize: 12, color: C.red, marginTop: 8, marginLeft: 4 }}
+          >
+            No batches found. Create a batch first.
+          </Text>
+        )}
       </MotiView>
 
       {/* subject name */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 380, delay: 140 }}
+        transition={{ type: "timing", duration: 380, delay: 160 }}
       >
         <FieldLabel text="Subject Name" />
         <StyledInput
@@ -266,15 +511,33 @@ function AddSubjectForm() {
         />
       </MotiView>
 
-      {/* button */}
+      {/* description (optional) */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
         transition={{ type: "timing", duration: 380, delay: 200 }}
       >
+        <FieldLabel text="Description (optional)" />
+        <StyledInput
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Brief description of this subject"
+          focused={descFocused}
+          onFocus={() => setDescFocused(true)}
+          onBlur={() => setDescFocused(false)}
+          hasValue={!!description}
+        />
+      </MotiView>
+
+      {/* button */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "timing", duration: 380, delay: 240 }}
+      >
         <SaveButton
           onPress={handleSave}
-          disabled={!name || saving}
+          disabled={!canSave}
           saving={saving}
           saved={saved}
           idleLabel="Add Subject"
@@ -282,7 +545,7 @@ function AddSubjectForm() {
           icon={
             <BookOpen
               size={18}
-              color={name ? "#fff" : C.disabledText}
+              color={canSave ? "#fff" : C.disabledText}
               strokeWidth={2.5}
             />
           }
@@ -292,82 +555,123 @@ function AddSubjectForm() {
   );
 }
 
-// ── add student ────────────────────────────────────────────
+// ── add student form ───────────────────────────────────────
 type PayStatus = "paid" | "unpaid";
 
 function AddStudentForm() {
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [payStatus, setPayStatus] = useState<PayStatus>("paid");
+  const [selectedBatchId, setSelectedBatchId] = useState("");
 
-  const [firstFocused, setFirstFocused] = useState(false);
-  const [lastFocused, setLastFocused] = useState(false);
+  const [nameFocused, setNameFocused] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
-
-  const [saving, setSaving] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const handleSave = () => {
-    if (!firstName || !email) return;
-    setSaving(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setTimeout(() => {
-      setSaving(false);
-      setSaved(true);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTimeout(() => {
-        setSaved(false);
-        setFirstName("");
-        setLastName("");
-        setEmail("");
-        setPayStatus("paid");
-      }, 2000);
-    }, 1500);
-  };
+  const { data: batches = [], isLoading: batchesLoading } =
+    useProfessorBatches();
+  const { mutate: createStudent, isPending: saving } = useCreateStudent();
 
-  const canSave = !!firstName && !!email && !saving;
+  const canSave =
+    !!fullName.trim() &&
+    !!email.trim() &&
+    !!password &&
+    !!selectedBatchId &&
+    !saving;
+
+  const handleSave = () => {
+    if (!canSave) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    createStudent(
+      {
+        fullName: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        batchId: selectedBatchId,
+        paymentStatus: payStatus,
+      },
+      {
+        onSuccess: () => {
+          setSaved(true);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          Toast.show({
+            type: "success",
+            text1: "Student Added",
+            text2: `Credentials sent to ${email.trim().toLowerCase()}`,
+          });
+          setTimeout(() => {
+            setSaved(false);
+            setFullName("");
+            setEmail("");
+            setPassword("");
+            setSelectedBatchId("");
+            setPayStatus("paid");
+          }, 2000);
+        },
+        onError: (err: any) => {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          Toast.show({
+            type: "error",
+            text1: "Failed to add student",
+            text2:
+              err?.response?.data?.message ?? "Something went wrong",
+          });
+        },
+      },
+    );
+  };
 
   return (
     <View style={{ gap: 22 }}>
-      {/* full name row */}
+      {/* batch picker */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
         transition={{ type: "timing", duration: 380, delay: 80 }}
       >
+        <FieldLabel text="Enroll in Batch" />
+        <BatchPicker
+          batches={batches}
+          selectedId={selectedBatchId}
+          onSelect={(b) => setSelectedBatchId(b.id)}
+          loading={batchesLoading}
+        />
+        {!batchesLoading && batches.length === 0 && (
+          <Text
+            style={{ fontSize: 12, color: C.red, marginTop: 8, marginLeft: 4 }}
+          >
+            No batches found. Create a batch first.
+          </Text>
+        )}
+      </MotiView>
+
+      {/* full name */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "timing", duration: 380, delay: 130 }}
+      >
         <FieldLabel text="Full Name" />
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <StyledInput
-              value={firstName}
-              onChangeText={setFirstName}
-              placeholder="First"
-              focused={firstFocused}
-              onFocus={() => setFirstFocused(true)}
-              onBlur={() => setFirstFocused(false)}
-              hasValue={!!firstName}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <StyledInput
-              value={lastName}
-              onChangeText={setLastName}
-              placeholder="Last"
-              focused={lastFocused}
-              onFocus={() => setLastFocused(true)}
-              onBlur={() => setLastFocused(false)}
-              hasValue={!!lastName}
-            />
-          </View>
-        </View>
+        <StyledInput
+          value={fullName}
+          onChangeText={setFullName}
+          placeholder="e.g. Dr. Ahmed Khan"
+          focused={nameFocused}
+          onFocus={() => setNameFocused(true)}
+          onBlur={() => setNameFocused(false)}
+          hasValue={!!fullName}
+        />
       </MotiView>
 
       {/* email */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 380, delay: 130 }}
+        transition={{ type: "timing", duration: 380, delay: 170 }}
       >
         <FieldLabel text="Email Address" />
         <StyledInput
@@ -383,25 +687,58 @@ function AddStudentForm() {
         />
       </MotiView>
 
-      {/* paid / unpaid toggle */}
+      {/* password */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 380, delay: 180 }}
+        transition={{ type: "timing", duration: 380, delay: 200 }}
+      >
+        <FieldLabel text="Temporary Password" />
+        <StyledInput
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Min 8 characters"
+          focused={passwordFocused}
+          onFocus={() => setPasswordFocused(true)}
+          onBlur={() => setPasswordFocused(false)}
+          hasValue={!!password}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          rightElement={
+            <Pressable onPress={() => setShowPassword((v) => !v)}>
+              {showPassword ? (
+                <EyeOff size={18} color={C.muted} strokeWidth={2} />
+              ) : (
+                <Eye size={18} color={C.muted} strokeWidth={2} />
+              )}
+            </Pressable>
+          }
+        />
+        <Text
+          style={{
+            fontSize: 11,
+            color: C.muted,
+            marginTop: 6,
+            marginLeft: 4,
+          }}
+        >
+          Student will receive credentials via email
+        </Text>
+      </MotiView>
+
+      {/* payment status */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "timing", duration: 380, delay: 230 }}
       >
         <FieldLabel text="Payment Status" />
         <View style={{ flexDirection: "row", gap: 12 }}>
           {(["paid", "unpaid"] as PayStatus[]).map((status) => {
             const selected = payStatus === status;
             const isPaid = status === "paid";
-
-            // colours per option
-            const activeBg = isPaid ? C.green : "#EF4444";
-            const activeBorder = isPaid ? C.green : "#EF4444";
-            const activeText = "#FFFFFF";
-            const idleBg = C.card;
-            const idleBorder = C.cardBorder;
-            const idleText = C.textSecondary;
+            const activeBg = isPaid ? C.green : C.red;
+            const activeBorder = isPaid ? C.green : C.red;
 
             return (
               <Pressable
@@ -414,8 +751,8 @@ function AddStudentForm() {
               >
                 <MotiView
                   animate={{
-                    backgroundColor: selected ? activeBg : idleBg,
-                    borderColor: selected ? activeBorder : idleBorder,
+                    backgroundColor: selected ? activeBg : C.card,
+                    borderColor: selected ? activeBorder : C.cardBorder,
                     scale: selected ? 1.03 : 1,
                   }}
                   transition={{ type: "spring", damping: 16, stiffness: 220 }}
@@ -436,13 +773,13 @@ function AddStudentForm() {
                   {isPaid ? (
                     <CreditCard
                       size={22}
-                      color={selected ? activeText : C.muted}
+                      color={selected ? "#fff" : C.muted}
                       strokeWidth={2}
                     />
                   ) : (
                     <Ban
                       size={22}
-                      color={selected ? activeText : C.muted}
+                      color={selected ? "#fff" : C.muted}
                       strokeWidth={2}
                     />
                   )}
@@ -450,7 +787,7 @@ function AddStudentForm() {
                     style={{
                       fontSize: 14,
                       fontWeight: "700",
-                      color: selected ? activeText : idleText,
+                      color: selected ? "#fff" : C.textSecondary,
                       textTransform: "capitalize",
                     }}
                   >
@@ -467,7 +804,7 @@ function AddStudentForm() {
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 380, delay: 230 }}
+        transition={{ type: "timing", duration: 380, delay: 270 }}
       >
         <SaveButton
           onPress={handleSave}
@@ -586,7 +923,6 @@ export default function AddClass() {
                 >
                   <MotiView
                     animate={{
-                      // ✅ Active: Green | Inactive: White (C.card)
                       backgroundColor: active ? C.green : C.card,
                       scale: active ? 1 : 0.98,
                     }}
@@ -598,8 +934,6 @@ export default function AddClass() {
                       gap: 8,
                       paddingVertical: 12,
                       borderRadius: 12,
-
-                      // Added slight shadow for the inactive white cards too
                       shadowColor: "#000",
                       shadowOffset: { width: 0, height: active ? 2 : 1 },
                       shadowOpacity: active ? 0.08 : 0.04,
@@ -610,14 +944,12 @@ export default function AddClass() {
                     {tab === "subject" ? (
                       <BookOpen
                         size={18}
-                        // ✅ Active: White | Inactive: Black (C.textPrimary)
                         color={active ? "#FFFFFF" : C.textPrimary}
                         strokeWidth={active ? 2.5 : 2}
                       />
                     ) : (
                       <UserPlus
                         size={18}
-                        // ✅ Active: White | Inactive: Black (C.textPrimary)
                         color={active ? "#FFFFFF" : C.textPrimary}
                         strokeWidth={active ? 2.5 : 2}
                       />
@@ -626,7 +958,6 @@ export default function AddClass() {
                       style={{
                         fontSize: 14,
                         fontWeight: active ? "700" : "600",
-                        // ✅ Active: White | Inactive: Black (C.textPrimary)
                         color: active ? "#FFFFFF" : C.textPrimary,
                       }}
                     >
@@ -638,7 +969,7 @@ export default function AddClass() {
             })}
           </MotiView>
 
-          {/* ── form — key forces remount + fresh animation on tab switch ── */}
+          {/* ── form ── key forces remount + fresh animation on tab switch ── */}
           <MotiView
             key={activeTab}
             from={{
@@ -648,7 +979,11 @@ export default function AddClass() {
             animate={{ opacity: 1, translateX: 0 }}
             transition={{ type: "spring", damping: 22, stiffness: 200 }}
           >
-            {activeTab === "subject" ? <AddSubjectForm /> : <AddStudentForm />}
+            {activeTab === "subject" ? (
+              <AddSubjectForm />
+            ) : (
+              <AddStudentForm />
+            )}
           </MotiView>
         </View>
       </ScrollView>

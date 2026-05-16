@@ -11,10 +11,10 @@ interface User {
 }
 
 let mockUser: User = {
-  id: "STU-001",
-  email: "student@medlearn.com",
-  role: "student",
-  name: "Ali Hassan", // ← add this
+  id: "PRO-001",
+  email: "doctor@medlearn.com",
+  role: "professor",
+  name: "Dr. Jalal Ahmed",
 };
 
 interface AuthContextType {
@@ -47,7 +47,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       router.replace("/(auth)/login" as any);
     } else if (user && inAuthGroup) {
       const target =
-        user.role === "student" ? "/(studentDashboard)/home" : "/(professor)/dashboard";
+        user.role === "student"
+          ? "/(studentDashboard)/home"
+          : "/(professor)/dashboard";
       router.replace(target as any);
     }
   }, [user, segments, isLoading]);
@@ -56,12 +58,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser({ email, role, id, name });
   };
 
-  // useEffect(() => {
-  //   // For demo purposes, auto-login the mock user after 1.5s
-  //   const t = setTimeout(() => {
-  //     setUser(mockUser);
-  //   }, 1500);
-  // });
+  useEffect(() => {
+    // For demo purposes, auto-login the mock user after 1.5s
+    const t = setTimeout(() => {
+      setUser(mockUser);
+    }, 1500);
+  });
   const logout = () => setUser(null);
 
   return (

@@ -1,4 +1,14 @@
-import React, { useState } from "react";
+// ============================================================
+// app/(auth)/login.tsx
+// Theme: exact C tokens from original screen
+// Animations: react-native-reanimated (FadeIn, FadeInDown, spring)
+// Haptics: expo-haptics (selection + notification feedback)
+// Auth: real loginApi → setAuth → MMKV → RouteGuard redirects
+// Removed: MOCK_USERS, useAuth, router.replace (RouteGuard handles it)
+// Kept: MedicalLogo, AppInput, Checkbox, Pressable spring button
+// ============================================================
+
+import { useState } from "react";
 import {
   View,
   Text,
@@ -19,12 +29,11 @@ import Animated, {
 import * as Haptics from "expo-haptics";
 import Toast from "react-native-toast-message";
 import { Mail, Lock } from "lucide-react-native";
-import { useAuth, UserRole } from "@/context/AppContext";
 import { AppInput, Checkbox, MedicalLogo } from "@/components/auth/AuthHelper";
-import { useRouter } from "expo-router";
-import { MOCK_USERS } from "@/Mock Data/MockData";
+import { loginApi } from "@/apis/auth.apis";
+import { useAuthStore } from "@/store/auth.store";
 
-// ── tokens ────────────────────────────────────────────────────────────────────
+// ── Tokens — exact from original ─────────────────────────────────────────────
 const C = {
   bg: "#F7F8FC",
   green: "#22C55E",
@@ -38,12 +47,13 @@ const C = {
   red: "#EF4444",
 };
 
+type Role = "student" | "professor";
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function LoginScreen() {
-  const { login } = useAuth();
-  const router = useRouter();
+  const setAuth = useAuthStore((s) => s.setAuth);
 
-  const [role, setRole] = useState<UserRole>("student");
+  const [role, setRole] = useState<Role>("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -55,12 +65,12 @@ export default function LoginScreen() {
   }));
 
   // ── Handlers ──────────────────────────────────────────────────────────────
-  const handleRoleSwitch = (r: UserRole) => {
+  const handleRoleSwitch = (r: Role) => {
     setRole(r);
     Haptics.selectionAsync();
   };
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     if (!email.trim()) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       Toast.show({
@@ -83,43 +93,39 @@ export default function LoginScreen() {
 
     setIsBusy(true);
 
-    setTimeout(() => {
-      const found = MOCK_USERS.find(
-        (u) =>
-          u.email.toLowerCase() === email.trim().toLowerCase() &&
-          u.password === password &&
-          u.role === role,
-      );
+    try {
+      // X-Device-ID attached automatically by Axios request interceptor
+      // httpOnly refresh token cookie set by backend on success
+      const { accessToken, refreshToken, user } = await loginApi({
+        email: email.trim(),
+        password,
+        role,
+      });
 
-      if (!found) {
-        setIsBusy(false);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Toast.show({
-          type: "error",
-          text1: "Login failed",
-          text2: "Wrong email, password or role.",
-        });
-        return;
-      }
-
-      // Success
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Toast.show({
         type: "success",
-        text1: `Welcome, ${found.name.split(" ")[0]}!`,
+        text1: `Welcome, ${user.fullName.split(" ")[0]}!`,
         text2: "Redirecting to dashboard...",
       });
-      login(found.email, found.role, found.name, found.id);
 
-      setTimeout(() => {
-        setIsBusy(false);
-        if (found.role === "student") {
-          router.replace("/(studentDashboard)/home" as any);
-        } else {
-          router.replace("/(professor)/dashboard" as any);
-        }
-      }, 900);
-    }, 1400);
+      // Persist to MMKV + update Zustand state
+      // RouteGuard in _layout.tsx detects user → redirects automatically
+      // No router.replace() needed here
+      setAuth(user, accessToken, refreshToken);
+    } catch (err: unknown) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message ?? "Wrong email, password or role.";
+      Toast.show({
+        type: "error",
+        text1: "Login failed",
+        text2: message,
+      });
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   // ─── UI ───────────────────────────────────────────────────────────────────
@@ -194,10 +200,7 @@ export default function LoginScreen() {
               entering={FadeInDown.delay(150).duration(500)}
               style={{ flexDirection: "row", gap: 12, marginBottom: 24 }}
             >
-              {[
-                { key: "student" as UserRole, label: "Student" },
-                { key: "professor" as UserRole, label: "Professor" },
-              ].map(({ key, label }) => {
+              {(["student", "professor"] as Role[]).map((key) => {
                 const active = role === key;
                 return (
                   <Pressable
@@ -226,7 +229,7 @@ export default function LoginScreen() {
                         color: active ? C.white : "#64748B",
                       }}
                     >
-                      {label}
+                      {key === "student" ? "Student" : "Professor"}
                     </Text>
                   </Pressable>
                 );
@@ -243,6 +246,7 @@ export default function LoginScreen() {
                 placeholder="Enter your email"
                 value={email}
                 onChangeText={setEmail}
+                keyboardType="email-address"
               />
               <AppInput
                 icon={Lock}
@@ -270,7 +274,10 @@ export default function LoginScreen() {
                   Haptics.selectionAsync();
                 }}
               />
-              <Pressable hitSlop={10}>
+              <Pressable
+                hitSlop={10}
+                // onPress={() => router.push("/(auth)/forgot-password")}
+              >
                 <Text style={{ fontSize: 13, fontWeight: "700", color: C.red }}>
                   Forgot your password?
                 </Text>
@@ -312,7 +319,7 @@ export default function LoginScreen() {
                         fontWeight: "700",
                       }}
                     >
-                      Sign in
+                      Sign in as {role === "student" ? "Student" : "Professor"}
                     </Text>
                   )}
                 </Animated.View>
@@ -325,7 +332,11 @@ export default function LoginScreen() {
               style={{ alignItems: "center", marginTop: 32, gap: 8 }}
             >
               <Text
-                style={{ fontSize: 13, fontWeight: "500", color: C.textMuted }}
+                style={{
+                  fontSize: 13,
+                  fontWeight: "500",
+                  color: C.textMuted,
+                }}
               >
                 Don't have an account?{" "}
                 <Text style={{ color: C.green, fontWeight: "700" }}>

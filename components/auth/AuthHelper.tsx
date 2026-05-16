@@ -1,27 +1,27 @@
+// ============================================================
+// components/auth/AuthHelper.tsx
+// Changes from original:
+//   1. AppInput: added keyboardType prop (passed to TextInput)
+//   2. Removed dead import: useAuth, UserRole from AppContext
+// Everything else is verbatim.
+// ============================================================
+
 import React, { useState } from "react";
 import {
   View,
   Text,
   TextInput,
   Pressable,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-  ScrollView,
+  KeyboardTypeOptions,
 } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeInDown,
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
   withTiming,
   interpolateColor,
-  useDerivedValue,
 } from "react-native-reanimated";
-import * as Haptics from "expo-haptics";
-import { Mail, Lock, Eye, EyeOff, Check } from "lucide-react-native";
-import { useAuth, UserRole } from "@/context/AppContext";
+import { Eye, EyeOff, Check } from "lucide-react-native";
+
 // ─── Animated Checkbox ────────────────────────────────────────────────────────
 export function Checkbox({
   checked,
@@ -32,7 +32,6 @@ export function Checkbox({
 }) {
   const progress = useSharedValue(checked ? 1 : 0);
 
-  // Sync animation when checked changes
   React.useEffect(() => {
     progress.value = withTiming(checked ? 1 : 0, { duration: 200 });
   }, [checked]);
@@ -92,12 +91,14 @@ export function AppInput({
   value,
   onChangeText,
   secureTextEntry = false,
+  keyboardType = "default",
 }: {
   icon: React.FC<{ size: number; color: string; strokeWidth: number }>;
   placeholder: string;
   value: string;
   onChangeText: (t: string) => void;
   secureTextEntry?: boolean;
+  keyboardType?: KeyboardTypeOptions;
 }) {
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(!secureTextEntry);
@@ -129,6 +130,7 @@ export function AppInput({
         value={value}
         onChangeText={onChangeText}
         secureTextEntry={secureTextEntry && !visible}
+        keyboardType={keyboardType}
         autoCapitalize="none"
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
