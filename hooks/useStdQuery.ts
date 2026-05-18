@@ -1,22 +1,18 @@
 // ============================================================
 // hooks/useStudentQuery.ts
-// TanStack Query hooks for all student data
+// FIXED: types aligned with corrected student.type.ts
 //
-// Offline pattern per hook:
-//   1. placeholderData  → MMKV read (shown instantly, even offline)
+// Offline pattern:
+//   1. placeholderData  → MMKV read (instant, even offline)
 //   2. queryFn runs     → API call
-//   3. Success          → persist to MMKV → TanStack cache updated
-//   4. Failure (offline)→ MMKV fallback returned → no error UI
-//   5. retry: 0 offline → no pointless retries when no internet
+//   3. Success          → persist to MMKV → cache updated
+//   4. Failure offline  → MMKV fallback, no error UI
+//   5. retry: 0 offline → no pointless retries
 //
-// staleTime matches backend Redis TTLs so they expire together
+// staleTime matches backend Redis TTLs
 // ============================================================
 
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getStudentDashboardApi,
   getStudentBatchesApi,
@@ -27,25 +23,23 @@ import {
   changeStudentPasswordApi,
 } from "../apis/student.apis";
 import { useStudentStore } from "../store/student.store";
-import type { ChangePasswordInput } from "../type/auth.type";
 import { useIsOnline } from "./useNetworkQ";
 
 // ──────────────────────────────────────────────
-// Query key factory — stable, typed, colocated
+// Query key factory
 // ──────────────────────────────────────────────
 export const studentKeys = {
-  all:      ()           => ["student"]                        as const,
-  dashboard:()           => ["student", "dashboard"]           as const,
-  batches:  ()           => ["student", "batches"]             as const,
-  batch:    (id: string) => ["student", "batch", id]           as const,
-  topic:    (id: string) => ["student", "topic", id]           as const,
-  lecture:  (id: string) => ["student", "lecture", id]         as const,
-  profile:  ()           => ["student", "profile"]             as const,
+  all: () => ["student"] as const,
+  dashboard: () => ["student", "dashboard"] as const,
+  batches: () => ["student", "batches"] as const,
+  batch: (id: string) => ["student", "batch", id] as const,
+  topic: (id: string) => ["student", "topic", id] as const,
+  lecture: (id: string) => ["student", "lecture", id] as const,
+  profile: () => ["student", "profile"] as const,
 };
 
 // ──────────────────────────────────────────────
-// Dashboard
-// staleTime: 2min (matches backend Redis TTL)
+// Dashboard — staleTime 2 min (matches Redis TTL)
 // ──────────────────────────────────────────────
 export const useStudentDashboard = () => {
   const store = useStudentStore();
@@ -56,12 +50,12 @@ export const useStudentDashboard = () => {
     queryFn: async () => {
       try {
         const data = await getStudentDashboardApi();
-        store.setDashboard(data); // persist to MMKV
+        store.setDashboard(data);
         return data;
       } catch {
         const cached = store.getDashboard();
-        if (cached) return cached; // MMKV offline fallback
-        throw new Error("No cached data available offline");
+        if (cached) return cached;
+        throw new Error("No cached dashboard available offline.");
       }
     },
     placeholderData: store.getDashboard() ?? undefined,
@@ -71,8 +65,7 @@ export const useStudentDashboard = () => {
 };
 
 // ──────────────────────────────────────────────
-// Batch list
-// staleTime: 5min
+// Batches — staleTime 5 min
 // ──────────────────────────────────────────────
 export const useStudentBatches = () => {
   const store = useStudentStore();
@@ -88,7 +81,7 @@ export const useStudentBatches = () => {
       } catch {
         const cached = store.getBatches();
         if (cached) return cached;
-        throw new Error("No cached data available offline");
+        throw new Error("No cached batches available offline.");
       }
     },
     placeholderData: store.getBatches() ?? undefined,
@@ -98,9 +91,7 @@ export const useStudentBatches = () => {
 };
 
 // ──────────────────────────────────────────────
-// Batch detail
-// staleTime: 10min
-// enabled: only when batchId is present
+// Batch detail — staleTime 10 min
 // ──────────────────────────────────────────────
 export const useStudentBatchDetail = (batchId: string) => {
   const store = useStudentStore();
@@ -116,7 +107,7 @@ export const useStudentBatchDetail = (batchId: string) => {
       } catch {
         const cached = store.getBatchDetail(batchId);
         if (cached) return cached;
-        throw new Error("No cached data available offline");
+        throw new Error("No cached batch data available offline.");
       }
     },
     placeholderData: store.getBatchDetail(batchId) ?? undefined,
@@ -127,8 +118,7 @@ export const useStudentBatchDetail = (batchId: string) => {
 };
 
 // ──────────────────────────────────────────────
-// Topic detail
-// staleTime: 10min
+// Topic detail — staleTime 10 min
 // ──────────────────────────────────────────────
 export const useStudentTopicDetail = (topicId: string) => {
   const store = useStudentStore();
@@ -144,7 +134,7 @@ export const useStudentTopicDetail = (topicId: string) => {
       } catch {
         const cached = store.getTopicDetail(topicId);
         if (cached) return cached;
-        throw new Error("No cached data available offline");
+        throw new Error("No cached topic data available offline.");
       }
     },
     placeholderData: store.getTopicDetail(topicId) ?? undefined,
@@ -155,8 +145,7 @@ export const useStudentTopicDetail = (topicId: string) => {
 };
 
 // ──────────────────────────────────────────────
-// Lecture detail
-// staleTime: 10min
+// Lecture detail — staleTime 10 min
 // ──────────────────────────────────────────────
 export const useStudentLectureDetail = (lectureId: string) => {
   const store = useStudentStore();
@@ -172,7 +161,7 @@ export const useStudentLectureDetail = (lectureId: string) => {
       } catch {
         const cached = store.getLectureDetail(lectureId);
         if (cached) return cached;
-        throw new Error("No cached data available offline");
+        throw new Error("No cached lecture data available offline.");
       }
     },
     placeholderData: store.getLectureDetail(lectureId) ?? undefined,
@@ -183,8 +172,7 @@ export const useStudentLectureDetail = (lectureId: string) => {
 };
 
 // ──────────────────────────────────────────────
-// Profile
-// staleTime: 5min
+// Profile — staleTime 5 min
 // ──────────────────────────────────────────────
 export const useStudentProfile = () => {
   const store = useStudentStore();
@@ -200,7 +188,7 @@ export const useStudentProfile = () => {
       } catch {
         const cached = store.getProfile();
         if (cached) return cached;
-        throw new Error("No cached data available offline");
+        throw new Error("No cached profile available offline.");
       }
     },
     placeholderData: store.getProfile() ?? undefined,
@@ -211,16 +199,13 @@ export const useStudentProfile = () => {
 
 // ──────────────────────────────────────────────
 // Change password mutation
-// On success: invalidate profile query so it refetches
 // ──────────────────────────────────────────────
 export const useChangePassword = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: ChangePasswordInput) =>
-      changeStudentPasswordApi(input),
+    mutationFn: changeStudentPasswordApi,
     onSuccess: () => {
-      // Invalidate profile so next visit refetches fresh data
       queryClient.invalidateQueries({ queryKey: studentKeys.profile() });
     },
   });

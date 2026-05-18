@@ -1,6 +1,5 @@
 /**
  * app/(studentDashboard)/classes/_layout.tsx
- * Owns: index + [classId] (classId has its own _layout)
  */
 import { Stack } from "expo-router";
 

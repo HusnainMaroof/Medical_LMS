@@ -1,19 +1,15 @@
 // ============================================================
-// hooks/useProfessorQuery.ts
-// TanStack Query hooks for all professor operations
+// hooks/useProfQuery.ts
+// TanStack Query hooks for all professor operations.
+// Professor has NO offline support — no MMKV, no placeholderData.
 //
-// Pattern:
-//   Queries  → useQuery  (reads, cached, staleTime: 2min default)
-//   Mutations→ useMutation + onSuccess invalidates affected queries
-//
-// Professor has NO offline support — write-heavy, needs server.
-// No MMKV fallback, no placeholderData from local store.
-//
-// Cache invalidation strategy:
-//   - Dashboard is invalidated by almost every mutation (it aggregates)
-//   - Batch mutations invalidate batches list + dashboard
-//   - Subject/topic/lecture mutations invalidate their parent
-//   - Enrollment mutations invalidate enrollments + dashboard
+// Fixes:
+//   useDeleteSubject  — now takes { subjectId, batchId } so it can
+//                       invalidate the specific batchDetail cache entry
+//   useDeleteTopic    — now takes { topicId, subjectId } so it can
+//                       invalidate the specific subjectDetail entry
+//   useDeleteLecture  — now takes { lectureId, topicId } so it can
+//                       invalidate the specific topicDetail entry
 // ============================================================
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -62,50 +58,40 @@ import {
   deleteLectureContentApi,
 } from "../apis/professor.apis";
 
-// ──────────────────────────────────────────────
-// Query key factory — stable, typed, colocated
-// ──────────────────────────────────────────────
+// ── Query key factory ─────────────────────────────────────────
 export const professorKeys = {
-  all:           ()              => ["professor"]                          as const,
-  dashboard:     ()              => ["professor", "dashboard"]             as const,
-  students:      ()              => ["professor", "students"]              as const,
-  enrollments:   ()              => ["professor", "enrollments"]           as const,
-  batches:       ()              => ["professor", "batches"]               as const,
-  batchDetail:   (id: string)    => ["professor", "batch", id]             as const,
-  subjectDetail: (id: string)    => ["professor", "subject", id]           as const,
-  topicDetail:   (id: string)    => ["professor", "topic", id]             as const,
-  lectureDetail: (id: string)    => ["professor", "lecture", id]           as const,
+  all: () => ["professor"] as const,
+  dashboard: () => ["professor", "dashboard"] as const,
+  students: () => ["professor", "students"] as const,
+  enrollments: () => ["professor", "enrollments"] as const,
+  batches: () => ["professor", "batches"] as const,
+  batchDetail: (id: string) => ["professor", "batch", id] as const,
+  subjectDetail: (id: string) => ["professor", "subject", id] as const,
+  topicDetail: (id: string) => ["professor", "topic", id] as const,
+  lectureDetail: (id: string) => ["professor", "lecture", id] as const,
 };
 
-// ──────────────────────────────────────────────
-// Dashboard
-// staleTime: 2min (matches backend Redis TTL)
-// ──────────────────────────────────────────────
-export const useProfessorDashboard = () => {
-  return useQuery({
+// ── Dashboard ─────────────────────────────────────────────────
+export const useProfessorDashboard = () =>
+  useQuery({
     queryKey: professorKeys.dashboard(),
     queryFn: getProfessorDashboardApi,
     staleTime: 2 * 60 * 1000,
   });
-};
 
-// ──────────────────────────────────────────────
-// Students
-// ──────────────────────────────────────────────
-export const useProfessorStudents = () => {
-  return useQuery({
+// ── Students ──────────────────────────────────────────────────
+export const useProfessorStudents = () =>
+  useQuery({
     queryKey: professorKeys.students(),
     queryFn: getProfessorStudentsApi,
     staleTime: 2 * 60 * 1000,
   });
-};
 
 export const useCreateStudent = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateStudentInput) => createStudentApi(input),
     onSuccess: () => {
-      // New student → dashboard stats change + student list changes
       qc.invalidateQueries({ queryKey: professorKeys.students() });
       qc.invalidateQueries({ queryKey: professorKeys.dashboard() });
       qc.invalidateQueries({ queryKey: professorKeys.enrollments() });
@@ -116,8 +102,13 @@ export const useCreateStudent = () => {
 export const useUpdateStudent = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ studentId, input }: { studentId: string; input: UpdateStudentInput }) =>
-      updateStudentApi(studentId, input),
+    mutationFn: ({
+      studentId,
+      input,
+    }: {
+      studentId: string;
+      input: UpdateStudentInput;
+    }) => updateStudentApi(studentId, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: professorKeys.students() });
       qc.invalidateQueries({ queryKey: professorKeys.dashboard() });
@@ -137,16 +128,13 @@ export const useDeleteStudent = () => {
   });
 };
 
-// ──────────────────────────────────────────────
-// Enrollments
-// ──────────────────────────────────────────────
-export const useProfessorEnrollments = () => {
-  return useQuery({
+// ── Enrollments ───────────────────────────────────────────────
+export const useProfessorEnrollments = () =>
+  useQuery({
     queryKey: professorKeys.enrollments(),
     queryFn: getProfessorEnrollmentsApi,
     staleTime: 2 * 60 * 1000,
   });
-};
 
 export const useUpdateEnrollment = () => {
   const qc = useQueryClient();
@@ -159,34 +147,28 @@ export const useUpdateEnrollment = () => {
       input: UpdateEnrollmentInput;
     }) => updateEnrollmentApi(enrollmentId, input),
     onSuccess: () => {
-      // Payment status changed → invalidate enrollments + dashboard
-      // Backend also calls invalidateUserProfile(studentId) in Redis
-      // → student picks up new paymentStatus on next token refresh (max 15min)
       qc.invalidateQueries({ queryKey: professorKeys.enrollments() });
       qc.invalidateQueries({ queryKey: professorKeys.dashboard() });
+      qc.invalidateQueries({ queryKey: professorKeys.students() });
     },
   });
 };
 
-// ──────────────────────────────────────────────
-// Batches
-// ──────────────────────────────────────────────
-export const useProfessorBatches = () => {
-  return useQuery({
+// ── Batches ───────────────────────────────────────────────────
+export const useProfessorBatches = () =>
+  useQuery({
     queryKey: professorKeys.batches(),
     queryFn: getProfessorBatchesApi,
     staleTime: 2 * 60 * 1000,
   });
-};
 
-export const useProfessorBatchDetail = (batchId: string) => {
-  return useQuery({
+export const useProfessorBatchDetail = (batchId: string) =>
+  useQuery({
     queryKey: professorKeys.batchDetail(batchId),
     queryFn: () => getProfessorBatchDetailApi(batchId),
     staleTime: 2 * 60 * 1000,
     enabled: !!batchId,
   });
-};
 
 export const useCreateBatch = () => {
   const qc = useQueryClient();
@@ -202,8 +184,13 @@ export const useCreateBatch = () => {
 export const useUpdateBatch = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ batchId, input }: { batchId: string; input: UpdateBatchInput }) =>
-      updateBatchApi(batchId, input),
+    mutationFn: ({
+      batchId,
+      input,
+    }: {
+      batchId: string;
+      input: UpdateBatchInput;
+    }) => updateBatchApi(batchId, input),
     onSuccess: (_data, { batchId }) => {
       qc.invalidateQueries({ queryKey: professorKeys.batches() });
       qc.invalidateQueries({ queryKey: professorKeys.batchDetail(batchId) });
@@ -224,25 +211,26 @@ export const useDeleteBatch = () => {
   });
 };
 
-// ──────────────────────────────────────────────
-// Subjects
-// ──────────────────────────────────────────────
-export const useProfessorSubjectDetail = (subjectId: string) => {
-  return useQuery({
+// ── Subjects ──────────────────────────────────────────────────
+export const useProfessorSubjectDetail = (subjectId: string) =>
+  useQuery({
     queryKey: professorKeys.subjectDetail(subjectId),
     queryFn: () => getProfessorSubjectDetailApi(subjectId),
     staleTime: 2 * 60 * 1000,
     enabled: !!subjectId,
   });
-};
 
 export const useCreateSubject = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ batchId, input }: { batchId: string; input: CreateSubjectInput }) =>
-      createSubjectApi(batchId, input),
+    mutationFn: ({
+      batchId,
+      input,
+    }: {
+      batchId: string;
+      input: CreateSubjectInput;
+    }) => createSubjectApi(batchId, input),
     onSuccess: (_data, { batchId }) => {
-      // Subject added to a batch → invalidate that batch detail
       qc.invalidateQueries({ queryKey: professorKeys.batchDetail(batchId) });
       qc.invalidateQueries({ queryKey: professorKeys.batches() });
       qc.invalidateQueries({ queryKey: professorKeys.dashboard() });
@@ -253,47 +241,61 @@ export const useCreateSubject = () => {
 export const useUpdateSubject = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ subjectId, input }: { subjectId: string; input: UpdateSubjectInput }) =>
-      updateSubjectApi(subjectId, input),
+    mutationFn: ({
+      subjectId,
+      input,
+    }: {
+      subjectId: string;
+      input: UpdateSubjectInput;
+    }) => updateSubjectApi(subjectId, input),
     onSuccess: (_data, { subjectId }) => {
-      qc.invalidateQueries({ queryKey: professorKeys.subjectDetail(subjectId) });
+      qc.invalidateQueries({
+        queryKey: professorKeys.subjectDetail(subjectId),
+      });
       qc.invalidateQueries({ queryKey: professorKeys.batches() });
     },
   });
 };
 
+// FIX: was passing (subjectId: string) → couldn't invalidate batchDetail.
+// Now passes { subjectId, batchId } so batchDetail cache is busted
+// immediately — batch screen no longer shows deleted subject.
 export const useDeleteSubject = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (subjectId: string) => deleteSubjectApi(subjectId),
-    onSuccess: () => {
-      // We don't know which batchId it belonged to without extra state,
-      // so invalidate all batches to keep UI consistent
+    mutationFn: ({ subjectId }: { subjectId: string; batchId: string }) =>
+      deleteSubjectApi(subjectId),
+    onSuccess: (_data, { batchId }) => {
+      qc.invalidateQueries({ queryKey: professorKeys.batchDetail(batchId) });
       qc.invalidateQueries({ queryKey: professorKeys.batches() });
       qc.invalidateQueries({ queryKey: professorKeys.dashboard() });
     },
   });
 };
 
-// ──────────────────────────────────────────────
-// Topics
-// ──────────────────────────────────────────────
-export const useProfessorTopicDetail = (topicId: string) => {
-  return useQuery({
+// ── Topics ────────────────────────────────────────────────────
+export const useProfessorTopicDetail = (topicId: string) =>
+  useQuery({
     queryKey: professorKeys.topicDetail(topicId),
     queryFn: () => getProfessorTopicDetailApi(topicId),
     staleTime: 2 * 60 * 1000,
     enabled: !!topicId,
   });
-};
 
 export const useCreateTopic = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ subjectId, input }: { subjectId: string; input: CreateTopicInput }) =>
-      createTopicApi(subjectId, input),
+    mutationFn: ({
+      subjectId,
+      input,
+    }: {
+      subjectId: string;
+      input: CreateTopicInput;
+    }) => createTopicApi(subjectId, input),
     onSuccess: (_data, { subjectId }) => {
-      qc.invalidateQueries({ queryKey: professorKeys.subjectDetail(subjectId) });
+      qc.invalidateQueries({
+        queryKey: professorKeys.subjectDetail(subjectId),
+      });
     },
   });
 };
@@ -301,42 +303,54 @@ export const useCreateTopic = () => {
 export const useUpdateTopic = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ topicId, input }: { topicId: string; input: UpdateTopicInput }) =>
-      updateTopicApi(topicId, input),
+    mutationFn: ({
+      topicId,
+      input,
+    }: {
+      topicId: string;
+      input: UpdateTopicInput;
+    }) => updateTopicApi(topicId, input),
     onSuccess: (_data, { topicId }) => {
       qc.invalidateQueries({ queryKey: professorKeys.topicDetail(topicId) });
     },
   });
 };
 
+// FIX: was passing (topicId: string) → invalidated ALL subjects with a
+// broad key match. Now passes { topicId, subjectId } so only the
+// specific subjectDetail entry is busted.
 export const useDeleteTopic = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (topicId: string) => deleteTopicApi(topicId),
-    onSuccess: () => {
-      // Invalidate all subjects — we don't track which subject it belonged to here
-      qc.invalidateQueries({ queryKey: ["professor", "subject"] });
+    mutationFn: ({ topicId }: { topicId: string; subjectId: string }) =>
+      deleteTopicApi(topicId),
+    onSuccess: (_data, { subjectId }) => {
+      qc.invalidateQueries({
+        queryKey: professorKeys.subjectDetail(subjectId),
+      });
     },
   });
 };
 
-// ──────────────────────────────────────────────
-// Lectures
-// ──────────────────────────────────────────────
-export const useProfessorLectureDetail = (lectureId: string) => {
-  return useQuery({
+// ── Lectures ──────────────────────────────────────────────────
+export const useProfessorLectureDetail = (lectureId: string) =>
+  useQuery({
     queryKey: professorKeys.lectureDetail(lectureId),
     queryFn: () => getProfessorLectureDetailApi(lectureId),
     staleTime: 2 * 60 * 1000,
     enabled: !!lectureId,
   });
-};
 
 export const useCreateLecture = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ topicId, input }: { topicId: string; input: CreateLectureInput }) =>
-      createLectureApi(topicId, input),
+    mutationFn: ({
+      topicId,
+      input,
+    }: {
+      topicId: string;
+      input: CreateLectureInput;
+    }) => createLectureApi(topicId, input),
     onSuccess: (_data, { topicId }) => {
       qc.invalidateQueries({ queryKey: professorKeys.topicDetail(topicId) });
     },
@@ -346,27 +360,36 @@ export const useCreateLecture = () => {
 export const useUpdateLecture = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ lectureId, input }: { lectureId: string; input: UpdateLectureInput }) =>
-      updateLectureApi(lectureId, input),
+    mutationFn: ({
+      lectureId,
+      input,
+    }: {
+      lectureId: string;
+      input: UpdateLectureInput;
+    }) => updateLectureApi(lectureId, input),
     onSuccess: (_data, { lectureId }) => {
-      qc.invalidateQueries({ queryKey: professorKeys.lectureDetail(lectureId) });
+      qc.invalidateQueries({
+        queryKey: professorKeys.lectureDetail(lectureId),
+      });
     },
   });
 };
 
+// FIX: was passing (lectureId: string) → invalidated ALL topics with a
+// broad key match. Now passes { lectureId, topicId } so only the
+// specific topicDetail entry is busted.
 export const useDeleteLecture = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (lectureId: string) => deleteLectureApi(lectureId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["professor", "topic"] });
+    mutationFn: ({ lectureId }: { lectureId: string; topicId: string }) =>
+      deleteLectureApi(lectureId),
+    onSuccess: (_data, { topicId }) => {
+      qc.invalidateQueries({ queryKey: professorKeys.topicDetail(topicId) });
     },
   });
 };
 
-// ──────────────────────────────────────────────
-// Lecture Content
-// ──────────────────────────────────────────────
+// ── Lecture Content ───────────────────────────────────────────
 export const useCreateLectureContent = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -378,7 +401,9 @@ export const useCreateLectureContent = () => {
       input: CreateLectureContentInput;
     }) => createLectureContentApi(lectureId, input),
     onSuccess: (_data, { lectureId }) => {
-      qc.invalidateQueries({ queryKey: professorKeys.lectureDetail(lectureId) });
+      qc.invalidateQueries({
+        queryKey: professorKeys.lectureDetail(lectureId),
+      });
     },
   });
 };
@@ -388,7 +413,6 @@ export const useUpdateLectureContent = () => {
   return useMutation({
     mutationFn: ({
       contentId,
-      lectureId,
       input,
     }: {
       contentId: string;
@@ -396,7 +420,9 @@ export const useUpdateLectureContent = () => {
       input: UpdateLectureContentInput;
     }) => updateLectureContentApi(contentId, input),
     onSuccess: (_data, { lectureId }) => {
-      qc.invalidateQueries({ queryKey: professorKeys.lectureDetail(lectureId) });
+      qc.invalidateQueries({
+        queryKey: professorKeys.lectureDetail(lectureId),
+      });
     },
   });
 };
@@ -404,15 +430,12 @@ export const useUpdateLectureContent = () => {
 export const useDeleteLectureContent = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      contentId,
-      lectureId,
-    }: {
-      contentId: string;
-      lectureId: string;
-    }) => deleteLectureContentApi(contentId),
+    mutationFn: ({ contentId }: { contentId: string; lectureId: string }) =>
+      deleteLectureContentApi(contentId),
     onSuccess: (_data, { lectureId }) => {
-      qc.invalidateQueries({ queryKey: professorKeys.lectureDetail(lectureId) });
+      qc.invalidateQueries({
+        queryKey: professorKeys.lectureDetail(lectureId),
+      });
     },
   });
 };

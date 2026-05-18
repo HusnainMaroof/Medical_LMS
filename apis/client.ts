@@ -18,12 +18,8 @@ import {
 } from "../store/auth.store";
 import type { RefreshResponse } from "../type/auth.type";
 
-// ── Base URL ──────────────────────────────────────────────────
-// Physical device: use your machine's LAN IP (same as Metro)
-// Android emulator: 10.0.2.2
-// iOS simulator: localhost
-export const BASE_URL = "http://10.106.115.231:5000/api";
-
+export const BASE_URL =
+  "https://medical-lms-backend-77c2.onrender.com/api";
 // ── Device ID init ────────────────────────────────────────────
 export const initDeviceId = async (): Promise<void> => {
   if (getStoredDeviceId()) return;
@@ -35,9 +31,7 @@ export const initDeviceId = async (): Promise<void> => {
       (await Application.getIosIdForVendorAsync()) ??
       `ios-fallback-${Date.now()}`;
   } else {
-    deviceId =
-      Application.getAndroidId() ??
-      `android-fallback-${Date.now()}`;
+    deviceId = Application.getAndroidId() ?? `android-fallback-${Date.now()}`;
   }
 
   storeDeviceId(deviceId);
@@ -53,10 +47,10 @@ export const api = axios.create({
 // ── Request interceptor ───────────────────────────────────────
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token    = getStoredToken();
+    const token = getStoredToken();
     const deviceId = getStoredDeviceId();
 
-    if (token)    config.headers.Authorization  = `Bearer ${token}`;
+    if (token) config.headers.Authorization = `Bearer ${token}`;
     if (deviceId) config.headers["X-Device-ID"] = deviceId;
 
     return config;
@@ -69,16 +63,13 @@ let isRefreshing = false;
 
 interface QueueItem {
   resolve: (value: unknown) => void;
-  reject:  (reason?: unknown) => void;
-  config:  InternalAxiosRequestConfig;
+  reject: (reason?: unknown) => void;
+  config: InternalAxiosRequestConfig;
 }
 
 let failedQueue: QueueItem[] = [];
 
-const processQueue = (
-  error: AxiosError | null,
-  token: string | null,
-): void => {
+const processQueue = (error: AxiosError | null, token: string | null): void => {
   failedQueue.forEach(({ resolve, reject, config }) => {
     if (error) {
       reject(error);
@@ -137,11 +128,12 @@ api.interceptors.response.use(
 
       originalRequest.headers.Authorization = `Bearer ${data.accessToken}`;
       return api(originalRequest);
-
     } catch (refreshError: unknown) {
-      const e = refreshError as { response?: { data?: unknown; status?: number } };
+      const e = refreshError as {
+        response?: { data?: unknown; status?: number };
+      };
       console.log("[Refresh] FAILED status:", e?.response?.status);
-      console.log("[Refresh] FAILED data:",   JSON.stringify(e?.response?.data));
+      console.log("[Refresh] FAILED data:", JSON.stringify(e?.response?.data));
 
       processQueue(refreshError as AxiosError, null);
 

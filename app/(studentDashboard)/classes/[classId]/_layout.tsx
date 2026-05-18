@@ -1,8 +1,5 @@
 /**
  * app/(studentDashboard)/classes/[classId]/_layout.tsx
- * Owns:
- *   index              → class detail
- *   lecture/[lectureId] → video player (fullscreen modal)
  */
 import { Stack } from "expo-router";
 
@@ -16,14 +13,7 @@ export default function ClassIdLayout() {
       }}
     >
       <Stack.Screen name="index" />
-      <Stack.Screen
-        name="lecture/[lectureId]"
-        options={{
-          animation: "slide_from_bottom",
-          presentation: "fullScreenModal",
-          contentStyle: { backgroundColor: "#030712" },
-        }}
-      />
+      <Stack.Screen name="[topicId]" />
     </Stack>
   );
 }

@@ -1,16 +1,12 @@
 /**
  * utils/storage.ts
  *
- * react-native-mmkv v4 rules:
- *  - MMKV is a TypeScript INTERFACE (type only) — not a class constructor
- *  - createMMKV() is the factory function
- *  - Everything is 100% SYNCHRONOUS — no async/await
- *  - Lazy singleton — instantiated on first call, never at module parse time
- *
- * Lives at project root /utils/ — NEVER inside /app/
+ * FIXED:
+ *   - Removed LECTURES mock data import (getTotalDownloadedMB dropped)
+ *   - Added clearAllStudentStorage() for clean logout
+ *   - All MMKV v4 rules followed: createMMKV(), lazy singleton, sync only
  */
 
-import { LECTURES } from "@/Mock Data/studentData";
 import { createMMKV } from "react-native-mmkv";
 import type { MMKV } from "react-native-mmkv";
 
@@ -53,19 +49,23 @@ function readStringSet(storage: MMKV, key: string): Set<string> {
   }
 }
 
-function writeStringSet(storage: MMKV, key: string, set: Set<string>): void {
+function writeStringSet(
+  storage: MMKV,
+  key: string,
+  set: Set<string>,
+): void {
   try {
     storage.set(key, JSON.stringify([...set]));
   } catch {
-    // silently fail — storage will retry on next call
+    /* ignore */
   }
 }
 
 // ─── Keys ─────────────────────────────────────────────────────────────────────
 
 const K = {
-  COMPLETED: "completed_lectures",
-  DOWNLOADED: "downloaded_lectures",
+  COMPLETED:   "completed_lectures",
+  DOWNLOADED:  "downloaded_lectures",
   LAST_OPENED: "last_opened_class",
 } as const;
 
@@ -141,7 +141,7 @@ export function removeDownload(lectureId: string): void {
   writeStringSet(getStudentStorage(), K.DOWNLOADED, s);
 }
 
-// ─── Download progress (simulated, 0-100) ────────────────────────────────────
+// ─── Download progress (0-100) ────────────────────────────────────────────────
 
 export function getDownloadProgress(lectureId: string): number {
   try {
@@ -152,7 +152,10 @@ export function getDownloadProgress(lectureId: string): number {
   }
 }
 
-export function setDownloadProgress(lectureId: string, percent: number): void {
+export function setDownloadProgress(
+  lectureId: string,
+  percent: number,
+): void {
   try {
     getDownloadStorage().set(`progress:${lectureId}`, String(percent));
   } catch {
@@ -172,7 +175,7 @@ export function clearDownloadProgress(lectureId: string): void {
 
 export function recordClassOpened(classId: string): void {
   try {
-    const s = getStudentStorage();
+    const s   = getStudentStorage();
     const raw = s.getString(K.LAST_OPENED);
     const rec: Record<string, string> = raw
       ? (JSON.parse(raw) as Record<string, string>)
@@ -193,7 +196,7 @@ export function getLastOpenedClasses(): Record<string, string> {
   }
 }
 
-// ─── Video progress (watch position) ─────────────────────────────────────────
+// ─── Video progress (watch position in seconds) ───────────────────────────────
 
 export function saveVideoProgress(
   lectureId: string,
@@ -215,12 +218,42 @@ export function getVideoProgress(lectureId: string): number {
   }
 }
 
-// ─── Total downloaded size ────────────────────────────────────────────────────
+// ─── Completed + Downloaded counts (for dashboard stats) ─────────────────────
 
-export function getTotalDownloadedMB(): number {
-  const downloaded = getDownloadedLectures();
-  return Array.from(downloaded).reduce((sum, id) => {
-    const lecture = LECTURES.find((l) => l.id === id);
-    return lecture ? sum + lecture.fileSizeMB : sum;
-  }, 0);
+export function getCompletedCount(): number {
+  return getCompletedLectures().size;
+}
+
+export function getDownloadedCount(): number {
+  return getDownloadedLectures().size;
+}
+
+// ─── LOGOUT — wipe all three storages ────────────────────────────────────────
+//
+// Called from profile screen before clearAuth().
+// Clears:
+//   - completed lecture IDs
+//   - downloaded lecture IDs
+//   - video watch positions
+//   - download progress
+//   - last opened class timestamps
+//
+// Does NOT clear auth-store (deviceId, tokens) — that's clearAuth()'s job.
+
+export function clearAllStudentStorage(): void {
+  try {
+    getStudentStorage().clearAll();
+  } catch {
+    /* ignore */
+  }
+  try {
+    getProgressStorage().clearAll();
+  } catch {
+    /* ignore */
+  }
+  try {
+    getDownloadStorage().clearAll();
+  } catch {
+    /* ignore */
+  }
 }

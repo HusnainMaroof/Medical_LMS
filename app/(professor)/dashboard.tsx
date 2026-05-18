@@ -1,15 +1,16 @@
 // ============================================================
 // app/(professor)/dashboard.tsx
-//
-// Fixes from previous broken version:
-//   1. data.batches → data.batchOverview (matches actual API key)
-//   2. isPaid reads from student.enrollments[0].paymentStatus
-//      (was hardcoded false — backend sends enrollments on each student)
-//   3. Safe optional chaining on all array access
-//   4. All tokens, animations, layout identical to original
+// Real data from useProfessorDashboard()
+// All types verified against actual backend response shapes
 // ============================================================
 
-import { View, Text, ScrollView, Pressable } from "react-native";
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  RefreshControl,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MotiView } from "moti";
 import {
@@ -20,13 +21,18 @@ import {
   ChevronRight,
   Clock,
   WifiOff,
+  GraduationCap,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { useAuthStore } from "@/store/auth.store";
-import type { RecentStudent, DashboardStats } from "@/type/professor.type";
 import { useProfessorDashboard } from "@/hooks/useProfQuery";
+import type {
+  DashboardStats,
+  RecentStudent,
+  BatchOverview,
+} from "@/type/professor.type";
 
-// ── Tokens ────────────────────────────────────────────────────────────────────
 const C = {
   bg: "#F7F8FC",
   card: "#FFFFFF",
@@ -41,7 +47,6 @@ const C = {
   redFaint: "#FEF2F2",
 };
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 function getGreeting(): string {
   const h = new Date().getHours();
   if (h < 12) return "Good morning 👋";
@@ -55,36 +60,35 @@ function relativeTime(iso: string): string {
   if (mins < 60) return `${mins}m ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return days === 1 ? "Yesterday" : `${days} days ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
 }
 
-function buildStats(stats: DashboardStats) {
+function buildStatCards(stats: DashboardStats) {
   return [
     {
       label: "Students",
-      value: String(stats.totalStudents),
+      value: stats.totalStudents,
       icon: Users,
       color: "#22C55E",
       bg: "#F0FDF4",
     },
     {
       label: "Batches",
-      value: String(stats.totalBatches),
+      value: stats.totalBatches,
       icon: BookOpen,
       color: "#0EA5E9",
       bg: "#E0F2FE",
     },
     {
       label: "Paid",
-      value: String(stats.paidEnrollments),
+      value: stats.paidEnrollments,
       icon: TrendingUp,
       color: "#8B5CF6",
       bg: "#EDE9FE",
     },
     {
       label: "Unpaid",
-      value: String(stats.unpaidEnrollments),
+      value: stats.unpaidEnrollments,
       icon: CreditCard,
       color: "#F59E0B",
       bg: "#FEF3C7",
@@ -92,12 +96,11 @@ function buildStats(stats: DashboardStats) {
   ];
 }
 
-// ── Loading skeleton ──────────────────────────────────────────────────────────
-function LoadingSkeleton() {
+function Skeleton() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ paddingHorizontal: 22, paddingTop: 28, gap: 12 }}>
-        {[1, 2, 3, 4].map((i) => (
+        {[1, 2, 3, 4, 5].map((i) => (
           <MotiView
             key={i}
             from={{ opacity: 0.4 }}
@@ -106,9 +109,13 @@ function LoadingSkeleton() {
               loop: true,
               type: "timing",
               duration: 800,
-              delay: i * 120,
+              delay: i * 100,
             }}
-            style={{ height: 64, borderRadius: 16, backgroundColor: "#E2E8F0" }}
+            style={{
+              height: i === 1 ? 56 : 72,
+              borderRadius: 16,
+              backgroundColor: "#E2E8F0",
+            }}
           />
         ))}
       </View>
@@ -116,7 +123,6 @@ function LoadingSkeleton() {
   );
 }
 
-// ── Error state ───────────────────────────────────────────────────────────────
 function ErrorState({ onRetry }: { onRetry: () => void }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
@@ -152,19 +158,25 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-// ─── Screen ───────────────────────────────────────────────────────────────────
 export default function Dashboard() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const { data, isLoading, isError, refetch } = useProfessorDashboard();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  };
 
   const displayName =
     user?.fullName?.split(" ").slice(0, 2).join(" ") ?? "Professor";
 
-  if (isLoading) return <LoadingSkeleton />;
+  if (isLoading) return <Skeleton />;
   if (isError || !data) return <ErrorState onRetry={refetch} />;
 
-  const stats = buildStats(data.stats);
+  const statCards = buildStatCards(data.stats);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
@@ -175,12 +187,19 @@ export default function Dashboard() {
           paddingTop: 28,
           paddingBottom: 110,
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={C.green}
+          />
+        }
       >
-        {/* ── Header ──────────────────────────────────────── */}
+        {/* Header */}
         <MotiView
-          from={{ opacity: 0, translateY: -12 }}
+          from={{ opacity: 0, translateY: -10 }}
           animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: "timing", duration: 450 }}
+          transition={{ type: "timing", duration: 400 }}
           style={{ marginBottom: 28 }}
         >
           <Text
@@ -200,11 +219,11 @@ export default function Dashboard() {
           </Text>
         </MotiView>
 
-        {/* ── Stats Grid ──────────────────────────────────── */}
+        {/* Stats Grid */}
         <MotiView
-          from={{ opacity: 0, translateY: 16 }}
+          from={{ opacity: 0, translateY: 14 }}
           animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: "timing", duration: 450, delay: 80 }}
+          transition={{ type: "timing", duration: 400, delay: 60 }}
           style={{
             flexDirection: "row",
             flexWrap: "wrap",
@@ -212,16 +231,16 @@ export default function Dashboard() {
             marginBottom: 32,
           }}
         >
-          {stats.map((s, i) => (
+          {statCards.map((s, i) => (
             <MotiView
               key={i}
-              from={{ opacity: 0, scale: 0.92 }}
+              from={{ opacity: 0, scale: 0.93 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{
                 type: "spring",
                 damping: 16,
                 stiffness: 180,
-                delay: i * 60,
+                delay: i * 55,
               }}
               style={{
                 width: "47%",
@@ -267,11 +286,11 @@ export default function Dashboard() {
           ))}
         </MotiView>
 
-        {/* ── Recent Students ──────────────────────────────── */}
+        {/* Recent Students */}
         <MotiView
-          from={{ opacity: 0, translateY: 16 }}
+          from={{ opacity: 0, translateY: 14 }}
           animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: "timing", duration: 450, delay: 200 }}
+          transition={{ type: "timing", duration: 400, delay: 180 }}
         >
           <View
             style={{
@@ -308,188 +327,179 @@ export default function Dashboard() {
             </Pressable>
           </View>
 
-          {/* Empty state */}
-          {data.recentStudents.length === 0 && (
+          {data.recentStudents.length === 0 ? (
             <View
               style={{
                 backgroundColor: C.card,
                 borderRadius: 18,
-                padding: 24,
+                padding: 28,
                 alignItems: "center",
                 borderWidth: 1,
                 borderColor: C.cardBorder,
+                gap: 8,
               }}
             >
+              <GraduationCap size={28} color={C.muted} strokeWidth={1.5} />
               <Text style={{ fontSize: 14, color: C.muted, fontWeight: "500" }}>
                 No students yet. Add your first student.
               </Text>
             </View>
-          )}
+          ) : (
+            <View style={{ gap: 10 }}>
+              {data.recentStudents.map((student: RecentStudent, i: number) => {
+                const enrollment = student.enrollments?.[0];
+                const isPaid = enrollment?.paymentStatus === "paid";
 
-          <View style={{ gap: 10 }}>
-            {data.recentStudents.map((student: RecentStudent, i: number) => {
-              // Safe access — enrollments array is present in actual response
-              const firstEnrollment = student.enrollments?.[0];
-              const isPaid = firstEnrollment?.paymentStatus === "paid";
-              const batchName = firstEnrollment?.batch?.name;
-
-              return (
-                <MotiView
-                  key={student.id}
-                  from={{ opacity: 0, translateX: -12 }}
-                  animate={{ opacity: 1, translateX: 0 }}
-                  transition={{
-                    type: "timing",
-                    duration: 380,
-                    delay: 260 + i * 60,
-                  }}
-                >
-                  <Pressable
-                    style={{
-                      backgroundColor: C.card,
-                      borderRadius: 18,
-                      padding: 16,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      borderWidth: 1,
-                      borderColor: C.cardBorder,
-                      shadowColor: "#000",
-                      shadowOffset: { width: 0, height: 1 },
-                      shadowOpacity: 0.03,
-                      shadowRadius: 4,
-                      elevation: 1,
+                return (
+                  <MotiView
+                    key={student.id}
+                    from={{ opacity: 0, translateX: -10 }}
+                    animate={{ opacity: 1, translateX: 0 }}
+                    transition={{
+                      type: "timing",
+                      duration: 350,
+                      delay: 240 + i * 55,
                     }}
                   >
-                    {/* Avatar */}
-                    <View
+                    <Pressable
                       style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 22,
-                        backgroundColor: C.greenFaint,
-                        borderWidth: 1,
-                        borderColor: C.greenBorder,
+                        backgroundColor: C.card,
+                        borderRadius: 18,
+                        padding: 16,
+                        flexDirection: "row",
                         alignItems: "center",
-                        justifyContent: "center",
-                        marginRight: 14,
+                        borderWidth: 1,
+                        borderColor: C.cardBorder,
+                        shadowColor: "#000",
+                        shadowOffset: { width: 0, height: 1 },
+                        shadowOpacity: 0.03,
+                        shadowRadius: 4,
+                        elevation: 1,
                       }}
                     >
-                      <Text
-                        style={{
-                          fontSize: 16,
-                          fontWeight: "800",
-                          color: C.green,
-                        }}
-                      >
-                        {student.fullName.charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-
-                    {/* Text */}
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight: "700",
-                          color: C.textPrimary,
-                          marginBottom: 3,
-                        }}
-                        numberOfLines={1}
-                      >
-                        {student.fullName}
-                      </Text>
                       <View
                         style={{
-                          flexDirection: "row",
+                          width: 44,
+                          height: 44,
+                          borderRadius: 22,
+                          backgroundColor: C.greenFaint,
+                          borderWidth: 1,
+                          borderColor: C.greenBorder,
                           alignItems: "center",
-                          gap: 6,
+                          justifyContent: "center",
+                          marginRight: 14,
                         }}
                       >
-                        {/* Time */}
+                        <Text
+                          style={{
+                            fontSize: 16,
+                            fontWeight: "800",
+                            color: C.green,
+                          }}
+                        >
+                          {student.fullName.charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={{
+                            fontSize: 14,
+                            fontWeight: "700",
+                            color: C.textPrimary,
+                            marginBottom: 3,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {student.fullName}
+                        </Text>
                         <View
                           style={{
                             flexDirection: "row",
                             alignItems: "center",
-                            gap: 4,
+                            gap: 6,
+                            flexWrap: "wrap",
                           }}
                         >
-                          <Clock size={11} color={C.muted} strokeWidth={2} />
-                          <Text
+                          <View
                             style={{
-                              fontSize: 12,
-                              color: C.muted,
-                              fontWeight: "500",
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 4,
                             }}
                           >
-                            {relativeTime(student.createdAt)}
-                          </Text>
-                        </View>
-
-                        {/* Batch name */}
-                        {batchName && (
-                          <>
-                            <Text style={{ color: C.cardBorder, fontSize: 12 }}>
-                              •
-                            </Text>
+                            <Clock size={11} color={C.muted} strokeWidth={2} />
                             <Text
                               style={{
-                                fontSize: 12,
+                                fontSize: 11,
                                 color: C.muted,
                                 fontWeight: "500",
                               }}
-                              numberOfLines={1}
                             >
-                              {batchName}
+                              {relativeTime(student.createdAt)}
                             </Text>
-                          </>
-                        )}
-
-                        {/* Payment badge */}
-                        {firstEnrollment && (
-                          <>
-                            <Text style={{ color: C.cardBorder, fontSize: 12 }}>
-                              •
-                            </Text>
-                            <View
-                              style={{
-                                paddingHorizontal: 7,
-                                paddingVertical: 2,
-                                borderRadius: 6,
-                                backgroundColor: isPaid
-                                  ? C.greenFaint
-                                  : C.redFaint,
-                              }}
-                            >
+                          </View>
+                          {enrollment?.batch?.name && (
+                            <>
+                              <Text style={{ color: C.cardBorder }}>•</Text>
                               <Text
                                 style={{
                                   fontSize: 11,
-                                  fontWeight: "700",
-                                  color: isPaid ? C.green : C.red,
+                                  color: C.muted,
+                                  fontWeight: "500",
+                                }}
+                                numberOfLines={1}
+                              >
+                                {enrollment.batch.name}
+                              </Text>
+                            </>
+                          )}
+                          {enrollment && (
+                            <>
+                              <Text style={{ color: C.cardBorder }}>•</Text>
+                              <View
+                                style={{
+                                  paddingHorizontal: 7,
+                                  paddingVertical: 2,
+                                  borderRadius: 6,
+                                  backgroundColor: isPaid
+                                    ? C.greenFaint
+                                    : C.redFaint,
                                 }}
                               >
-                                {isPaid ? "Paid" : "Unpaid"}
-                              </Text>
-                            </View>
-                          </>
-                        )}
+                                <Text
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: "700",
+                                    color: isPaid ? C.green : C.red,
+                                  }}
+                                >
+                                  {isPaid ? "Paid" : "Unpaid"}
+                                </Text>
+                              </View>
+                            </>
+                          )}
+                        </View>
                       </View>
-                    </View>
-
-                    <ChevronRight size={16} color="#E2E8F0" strokeWidth={2.5} />
-                  </Pressable>
-                </MotiView>
-              );
-            })}
-          </View>
+                      <ChevronRight
+                        size={16}
+                        color="#E2E8F0"
+                        strokeWidth={2.5}
+                      />
+                    </Pressable>
+                  </MotiView>
+                );
+              })}
+            </View>
+          )}
         </MotiView>
 
-        {/* ── Batch Overview ───────────────────────────────── */}
-        {/* KEY FIX: data.batchOverview — was data.batches which is undefined */}
+        {/* Batch Overview */}
         {(data.batchOverview ?? []).length > 0 && (
           <MotiView
-            from={{ opacity: 0, translateY: 16 }}
+            from={{ opacity: 0, translateY: 14 }}
             animate={{ opacity: 1, translateY: 0 }}
-            transition={{ type: "timing", duration: 450, delay: 320 }}
+            transition={{ type: "timing", duration: 400, delay: 300 }}
             style={{ marginTop: 32 }}
           >
             <Text
@@ -502,17 +512,16 @@ export default function Dashboard() {
             >
               Batches
             </Text>
-
             <View style={{ gap: 10 }}>
-              {data.batchOverview.map((batch, i) => (
+              {data.batchOverview.map((batch: BatchOverview, i: number) => (
                 <MotiView
                   key={batch.id}
-                  from={{ opacity: 0, translateX: -12 }}
+                  from={{ opacity: 0, translateX: -10 }}
                   animate={{ opacity: 1, translateX: 0 }}
                   transition={{
                     type: "timing",
-                    duration: 380,
-                    delay: 360 + i * 60,
+                    duration: 350,
+                    delay: 340 + i * 55,
                   }}
                 >
                   <Pressable
@@ -547,7 +556,6 @@ export default function Dashboard() {
                     >
                       <BookOpen size={20} color="#0EA5E9" strokeWidth={2} />
                     </View>
-
                     <View style={{ flex: 1 }}>
                       <Text
                         style={{
@@ -570,7 +578,6 @@ export default function Dashboard() {
                         {batch._count.enrollments} students
                       </Text>
                     </View>
-
                     <View
                       style={{
                         paddingHorizontal: 8,
@@ -592,7 +599,6 @@ export default function Dashboard() {
                         {batch.isActive ? "Active" : "Inactive"}
                       </Text>
                     </View>
-
                     <ChevronRight size={16} color="#E2E8F0" strokeWidth={2.5} />
                   </Pressable>
                 </MotiView>

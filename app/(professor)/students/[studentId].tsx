@@ -1,5 +1,19 @@
+// ============================================================
+// app/(professor)/students/[studentId].tsx
+// FIX: removed STUDENTS mock import from index
+//      reads student from useProfessorStudents() cache
+//      uses real fields: fullName, studentCode, enrollments
+//      also supports updating payment status inline
+// ============================================================
+
 import React, { useState } from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  ActivityIndicator,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MotiView } from "moti";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -12,12 +26,16 @@ import {
   CreditCard,
   Ban,
   CheckCircle2,
+  Hash,
+  ToggleLeft,
+  ToggleRight,
 } from "lucide-react-native";
+import {
+  useProfessorStudents,
+  useUpdateEnrollment,
+} from "@/hooks/useProfQuery";
+import Toast from "react-native-toast-message";
 
-// ── import shared data from index ──────────────────────────
-import { STUDENTS } from "./index";
-
-// ── tokens ─────────────────────────────────────────────────
 const C = {
   bg: "#F7F8FC",
   card: "#FFFFFF",
@@ -37,7 +55,6 @@ const C = {
 const AVATAR_COLORS = ["#DCFCE7", "#DBEAFE", "#FEF3C7", "#FCE7F3", "#EDE9FE"];
 const AVATAR_TEXT = ["#16A34A", "#2563EB", "#D97706", "#BE185D", "#7C3AED"];
 
-// ── info row ───────────────────────────────────────────────
 function InfoRow({
   icon,
   label,
@@ -51,9 +68,9 @@ function InfoRow({
 }) {
   return (
     <MotiView
-      from={{ opacity: 0, translateX: -16 }}
+      from={{ opacity: 0, translateX: -14 }}
       animate={{ opacity: 1, translateX: 0 }}
-      transition={{ type: "timing", duration: 380, delay }}
+      transition={{ type: "timing", duration: 360, delay }}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -105,15 +122,39 @@ function InfoRow({
   );
 }
 
-// ── screen ─────────────────────────────────────────────────
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export default function StudentDetail() {
-  // ✅ matches the [studentId] filename exactly
-  const params = useLocalSearchParams();
-  const studentId = params.studentId as string;
+  const { studentId } = useLocalSearchParams<{ studentId: string }>();
   const router = useRouter();
   const [backPressed, setBackPressed] = useState(false);
 
-  const student = STUDENTS.find((s) => s.id === studentId);
+  // Read from TanStack cache — no extra API call needed
+  const { data: students = [], isLoading } = useProfessorStudents();
+  const { mutate: updateEnrollment, isPending: toggling } =
+    useUpdateEnrollment();
+
+  const student = students.find((s) => s.id === studentId);
+
+  if (isLoading) {
+    return (
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: C.bg,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <ActivityIndicator size="large" color={C.green} />
+      </SafeAreaView>
+    );
+  }
 
   if (!student) {
     return (
@@ -130,8 +171,42 @@ export default function StudentDetail() {
     );
   }
 
-  const colorIdx = STUDENTS.indexOf(student) % AVATAR_COLORS.length;
-  const isPaid = student.paid;
+  const colorIdx = students.indexOf(student) % AVATAR_COLORS.length;
+  const initials = student.fullName
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const enrollment = student.enrollments?.[0];
+  const isPaid = enrollment?.paymentStatus === "paid";
+
+  const handleTogglePayment = () => {
+    if (!enrollment?.id) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const newStatus = isPaid ? "unpaid" : "paid";
+
+    updateEnrollment(
+      { enrollmentId: enrollment.id, input: { paymentStatus: newStatus } },
+      {
+        onSuccess: () => {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          Toast.show({
+            type: "success",
+            text1: `Marked as ${newStatus}`,
+            text2: `${student.fullName}'s payment updated`,
+          });
+        },
+        onError: (err: any) => {
+          Toast.show({
+            type: "error",
+            text1: "Update failed",
+            text2: err?.response?.data?.message ?? "Something went wrong",
+          });
+        },
+      },
+    );
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
@@ -139,7 +214,7 @@ export default function StudentDetail() {
         <View
           style={{ paddingHorizontal: 22, paddingTop: 18, paddingBottom: 48 }}
         >
-          {/* ── back button ── */}
+          {/* back button */}
           <Pressable
             onPress={() => {
               Haptics.selectionAsync();
@@ -177,7 +252,7 @@ export default function StudentDetail() {
             </MotiView>
           </Pressable>
 
-          {/* ── profile card ── */}
+          {/* profile card */}
           <MotiView
             from={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -221,7 +296,7 @@ export default function StudentDetail() {
                   color: AVATAR_TEXT[colorIdx],
                 }}
               >
-                {student.avatar}
+                {initials}
               </Text>
             </View>
 
@@ -234,7 +309,7 @@ export default function StudentDetail() {
                 marginBottom: 4,
               }}
             >
-              {student.name}
+              {student.fullName}
             </Text>
             <Text
               style={{
@@ -247,7 +322,7 @@ export default function StudentDetail() {
               {student.email}
             </Text>
 
-            {/* paid / unpaid pill */}
+            {/* status badge */}
             <MotiView
               from={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -255,7 +330,7 @@ export default function StudentDetail() {
                 type: "spring",
                 damping: 14,
                 stiffness: 200,
-                delay: 200,
+                delay: 180,
               }}
               style={{
                 flexDirection: "row",
@@ -267,6 +342,7 @@ export default function StudentDetail() {
                 borderRadius: 14,
                 paddingHorizontal: 18,
                 paddingVertical: 10,
+                marginBottom: 16,
               }}
             >
               {isPaid ? (
@@ -284,26 +360,75 @@ export default function StudentDetail() {
                 {isPaid ? "Payment Confirmed" : "Payment Pending"}
               </Text>
             </MotiView>
+
+            {/* toggle payment button */}
+            {enrollment && (
+              <Pressable
+                onPress={handleTogglePayment}
+                disabled={toggling}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  backgroundColor: isPaid ? C.redFaint : C.greenFaint,
+                  borderWidth: 1,
+                  borderColor: isPaid ? C.redBorder : C.greenBorder,
+                  borderRadius: 12,
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                }}
+              >
+                {toggling ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={isPaid ? C.red : C.green}
+                  />
+                ) : isPaid ? (
+                  <ToggleLeft size={16} color={C.red} strokeWidth={2} />
+                ) : (
+                  <ToggleRight size={16} color={C.green} strokeWidth={2} />
+                )}
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "700",
+                    color: isPaid ? C.red : C.green,
+                  }}
+                >
+                  {toggling
+                    ? "Updating..."
+                    : isPaid
+                      ? "Mark as Unpaid"
+                      : "Mark as Paid"}
+                </Text>
+              </Pressable>
+            )}
           </MotiView>
 
-          {/* ── info rows ── */}
+          {/* info rows */}
           <View style={{ gap: 10 }}>
             <InfoRow
+              icon={<Hash size={18} color={C.green} strokeWidth={2} />}
+              label="Student Code"
+              value={student.studentCode}
+              delay={80}
+            />
+            <InfoRow
               icon={<BookOpen size={18} color={C.green} strokeWidth={2} />}
-              label="Subject"
-              value={student.subject}
-              delay={100}
+              label="Batch"
+              value={enrollment?.batch?.name ?? "Not enrolled"}
+              delay={120}
             />
             <InfoRow
               icon={<Mail size={18} color={C.green} strokeWidth={2} />}
               label="Email"
               value={student.email}
-              delay={150}
+              delay={160}
             />
             <InfoRow
               icon={<Calendar size={18} color={C.green} strokeWidth={2} />}
               label="Joined"
-              value={student.joinedDate}
+              value={formatDate(student.createdAt)}
               delay={200}
             />
             <InfoRow
@@ -315,8 +440,20 @@ export default function StudentDetail() {
                 )
               }
               label="Payment Status"
-              value={isPaid ? "Paid" : "Unpaid"}
-              delay={250}
+              value={enrollment?.paymentStatus === "paid" ? "Paid" : "Unpaid"}
+              delay={240}
+            />
+            <InfoRow
+              icon={
+                <CheckCircle2
+                  size={18}
+                  color={student.status === "active" ? C.green : C.red}
+                  strokeWidth={2}
+                />
+              }
+              label="Account Status"
+              value={student.status === "active" ? "Active" : "Suspended"}
+              delay={280}
             />
           </View>
         </View>

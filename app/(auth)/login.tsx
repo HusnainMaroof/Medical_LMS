@@ -115,12 +115,21 @@ export default function LoginScreen() {
       setAuth(user, accessToken, refreshToken);
     } catch (err: unknown) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+
+      const axiosErr = err as {
+        response?: { data?: { message?: string }; status?: number };
+        message?: string;
+      };
+
+      // This will show "Network Error" if it can't reach the server
       const message =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message ?? "Wrong email, password or role.";
+        axiosErr?.response?.data?.message ??
+        axiosErr?.message ?? // ← shows actual error like "Network Error"
+        "Unknown error";
+
       Toast.show({
         type: "error",
-        text1: "Login failed",
+        text1: `Login failed (${axiosErr?.response?.status ?? "no status"})`,
         text2: message,
       });
     } finally {

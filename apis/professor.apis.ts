@@ -1,13 +1,10 @@
 // ============================================================
 // apis/professor.apis.ts
-//
-// CRITICAL: Every backend response is { success: boolean, data: T }
-// Every function unwraps data.data before returning.
-// Consumers receive the inner type directly — no wrapper leaking out.
+// Every backend response: { success: boolean, data: T }
+// Delete/action responses: { success: boolean, message: string }
 // ============================================================
 
 import api from "./client";
-import type { MessageResponse } from "../type/auth.type";
 import type {
   ApiResponse,
   ProfessorDashboard,
@@ -36,39 +33,42 @@ import type {
   UpdateEnrollmentInput,
 } from "../type/professor.type";
 
-// ──────────────────────────────────────────────
-// Dashboard
-// GET /api/professor/dashboard
-// Response: { success, data: ProfessorDashboard }
-// ──────────────────────────────────────────────
-export const getProfessorDashboardApi =
-  async (): Promise<ProfessorDashboard> => {
-    const { data } = await api.get<ApiResponse<ProfessorDashboard>>(
-      "/professor/dashboard",
-    );
-    return data.data;
-  };
+interface ActionResponse {
+  success: boolean;
+  message: string;
+}
 
-// ──────────────────────────────────────────────
-// Students
-// ──────────────────────────────────────────────
+// createStudentService returns { student, enrollment } not just student
+interface CreateStudentResponse {
+  student: ProfessorStudent;
+  enrollment: {
+    batchId: string;
+    batchName: string;
+    paymentStatus: string;
+  };
+}
+
+// ── Dashboard ─────────────────────────────────────────────────
+export const getProfessorDashboardApi = async (): Promise<ProfessorDashboard> => {
+  const { data } = await api.get<ApiResponse<ProfessorDashboard>>("/professor/dashboard");
+  return data.data;
+};
+
+// ── Students ──────────────────────────────────────────────────
 export const createStudentApi = async (
   input: CreateStudentInput,
-): Promise<ProfessorStudent> => {
-  const { data } = await api.post<ApiResponse<ProfessorStudent>>(
+): Promise<CreateStudentResponse> => {
+  const { data } = await api.post<ApiResponse<CreateStudentResponse>>(
     "/professor/students",
     input,
   );
   return data.data;
 };
 
-export const getProfessorStudentsApi =
-  async (): Promise<ProfessorStudentList> => {
-    const { data } = await api.get<ApiResponse<ProfessorStudentList>>(
-      "/professor/students",
-    );
-    return data.data;
-  };
+export const getProfessorStudentsApi = async (): Promise<ProfessorStudentList> => {
+  const { data } = await api.get<ApiResponse<ProfessorStudentList>>("/professor/students");
+  return data.data;
+};
 
 export const updateStudentApi = async (
   studentId: string,
@@ -81,22 +81,14 @@ export const updateStudentApi = async (
   return data.data;
 };
 
-export const deleteStudentApi = async (
-  studentId: string,
-): Promise<MessageResponse> => {
-  const { data } = await api.delete<MessageResponse>(
-    `/professor/students/${studentId}`,
-  );
+export const deleteStudentApi = async (studentId: string): Promise<ActionResponse> => {
+  const { data } = await api.delete<ActionResponse>(`/professor/students/${studentId}`);
   return data;
 };
 
-// ──────────────────────────────────────────────
-// Enrollments
-// ──────────────────────────────────────────────
+// ── Enrollments ───────────────────────────────────────────────
 export const getProfessorEnrollmentsApi = async (): Promise<EnrollmentList> => {
-  const { data } = await api.get<ApiResponse<EnrollmentList>>(
-    "/professor/enrollments",
-  );
+  const { data } = await api.get<ApiResponse<EnrollmentList>>("/professor/enrollments");
   return data.data;
 };
 
@@ -111,17 +103,9 @@ export const updateEnrollmentApi = async (
   return data.data;
 };
 
-// ──────────────────────────────────────────────
-// Batches
-// GET /professor/batches → { success, data: BatchListItem[] }
-// ──────────────────────────────────────────────
-export const createBatchApi = async (
-  input: CreateBatchInput,
-): Promise<BatchDetail> => {
-  const { data } = await api.post<ApiResponse<BatchDetail>>(
-    "/professor/batches",
-    input,
-  );
+// ── Batches ───────────────────────────────────────────────────
+export const createBatchApi = async (input: CreateBatchInput): Promise<BatchDetail> => {
+  const { data } = await api.post<ApiResponse<BatchDetail>>("/professor/batches", input);
   return data.data;
 };
 
@@ -130,12 +114,8 @@ export const getProfessorBatchesApi = async (): Promise<BatchList> => {
   return data.data;
 };
 
-export const getProfessorBatchDetailApi = async (
-  batchId: string,
-): Promise<BatchDetail> => {
-  const { data } = await api.get<ApiResponse<BatchDetail>>(
-    `/professor/batches/${batchId}`,
-  );
+export const getProfessorBatchDetailApi = async (batchId: string): Promise<BatchDetail> => {
+  const { data } = await api.get<ApiResponse<BatchDetail>>(`/professor/batches/${batchId}`);
   return data.data;
 };
 
@@ -150,18 +130,12 @@ export const updateBatchApi = async (
   return data.data;
 };
 
-export const deleteBatchApi = async (
-  batchId: string,
-): Promise<MessageResponse> => {
-  const { data } = await api.delete<MessageResponse>(
-    `/professor/batches/${batchId}`,
-  );
+export const deleteBatchApi = async (batchId: string): Promise<ActionResponse> => {
+  const { data } = await api.delete<ActionResponse>(`/professor/batches/${batchId}`);
   return data;
 };
 
-// ──────────────────────────────────────────────
-// Subjects
-// ──────────────────────────────────────────────
+// ── Subjects ──────────────────────────────────────────────────
 export const createSubjectApi = async (
   batchId: string,
   input: CreateSubjectInput,
@@ -173,12 +147,8 @@ export const createSubjectApi = async (
   return data.data;
 };
 
-export const getProfessorSubjectDetailApi = async (
-  subjectId: string,
-): Promise<SubjectDetail> => {
-  const { data } = await api.get<ApiResponse<SubjectDetail>>(
-    `/professor/subjects/${subjectId}`,
-  );
+export const getProfessorSubjectDetailApi = async (subjectId: string): Promise<SubjectDetail> => {
+  const { data } = await api.get<ApiResponse<SubjectDetail>>(`/professor/subjects/${subjectId}`);
   return data.data;
 };
 
@@ -193,18 +163,12 @@ export const updateSubjectApi = async (
   return data.data;
 };
 
-export const deleteSubjectApi = async (
-  subjectId: string,
-): Promise<MessageResponse> => {
-  const { data } = await api.delete<MessageResponse>(
-    `/professor/subjects/${subjectId}`,
-  );
+export const deleteSubjectApi = async (subjectId: string): Promise<ActionResponse> => {
+  const { data } = await api.delete<ActionResponse>(`/professor/subjects/${subjectId}`);
   return data;
 };
 
-// ──────────────────────────────────────────────
-// Topics
-// ──────────────────────────────────────────────
+// ── Topics ────────────────────────────────────────────────────
 export const createTopicApi = async (
   subjectId: string,
   input: CreateTopicInput,
@@ -216,12 +180,8 @@ export const createTopicApi = async (
   return data.data;
 };
 
-export const getProfessorTopicDetailApi = async (
-  topicId: string,
-): Promise<TopicDetail> => {
-  const { data } = await api.get<ApiResponse<TopicDetail>>(
-    `/professor/topics/${topicId}`,
-  );
+export const getProfessorTopicDetailApi = async (topicId: string): Promise<TopicDetail> => {
+  const { data } = await api.get<ApiResponse<TopicDetail>>(`/professor/topics/${topicId}`);
   return data.data;
 };
 
@@ -236,18 +196,12 @@ export const updateTopicApi = async (
   return data.data;
 };
 
-export const deleteTopicApi = async (
-  topicId: string,
-): Promise<MessageResponse> => {
-  const { data } = await api.delete<MessageResponse>(
-    `/professor/topics/${topicId}`,
-  );
+export const deleteTopicApi = async (topicId: string): Promise<ActionResponse> => {
+  const { data } = await api.delete<ActionResponse>(`/professor/topics/${topicId}`);
   return data;
 };
 
-// ──────────────────────────────────────────────
-// Lectures
-// ──────────────────────────────────────────────
+// ── Lectures ──────────────────────────────────────────────────
 export const createLectureApi = async (
   topicId: string,
   input: CreateLectureInput,
@@ -259,12 +213,8 @@ export const createLectureApi = async (
   return data.data;
 };
 
-export const getProfessorLectureDetailApi = async (
-  lectureId: string,
-): Promise<LectureDetail> => {
-  const { data } = await api.get<ApiResponse<LectureDetail>>(
-    `/professor/lectures/${lectureId}`,
-  );
+export const getProfessorLectureDetailApi = async (lectureId: string): Promise<LectureDetail> => {
+  const { data } = await api.get<ApiResponse<LectureDetail>>(`/professor/lectures/${lectureId}`);
   return data.data;
 };
 
@@ -279,18 +229,12 @@ export const updateLectureApi = async (
   return data.data;
 };
 
-export const deleteLectureApi = async (
-  lectureId: string,
-): Promise<MessageResponse> => {
-  const { data } = await api.delete<MessageResponse>(
-    `/professor/lectures/${lectureId}`,
-  );
+export const deleteLectureApi = async (lectureId: string): Promise<ActionResponse> => {
+  const { data } = await api.delete<ActionResponse>(`/professor/lectures/${lectureId}`);
   return data;
 };
 
-// ──────────────────────────────────────────────
-// Lecture Content
-// ──────────────────────────────────────────────
+// ── Lecture Content ───────────────────────────────────────────
 export const createLectureContentApi = async (
   lectureId: string,
   input: CreateLectureContentInput,
@@ -313,11 +257,7 @@ export const updateLectureContentApi = async (
   return data.data;
 };
 
-export const deleteLectureContentApi = async (
-  contentId: string,
-): Promise<MessageResponse> => {
-  const { data } = await api.delete<MessageResponse>(
-    `/professor/contents/${contentId}`,
-  );
+export const deleteLectureContentApi = async (contentId: string): Promise<ActionResponse> => {
+  const { data } = await api.delete<ActionResponse>(`/professor/contents/${contentId}`);
   return data;
 };

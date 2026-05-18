@@ -1,4 +1,24 @@
+/**
+ * app/_layout.tsx
+ *
+ * ADDED: Offline guard in RouteGuard
+ *
+ * Logic:
+ *   Online  → normal flow (no user → login, student → home, professor → dashboard)
+ *   Offline + valid cached user → force to downloads screen (only offline content)
+ *   Offline + no cached user   → force to login (shows network error there)
+ *
+ * When network comes back:
+ *   → releases user back to their correct dashboard automatically
+ *
+ * Uses useIsOnline() from existing hooks/useNetwork.ts
+ */
+import { LogBox } from "react-native";
+LogBox.ignoreLogs([
+  "SafeAreaView has been deprecated and will be removed",
+]);
 import "../global.css";
+import { useState, useEffect } from "react";
 import Toast from "react-native-toast-message";
 import { Slot, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -11,12 +31,12 @@ import {
 } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { selectIsHydrated, selectUser, useAuthStore } from "@/store/auth.store";
-import { useEffect } from "react";
 import { initDeviceId } from "@/apis/client";
+import * as SplashScreen from "expo-splash-screen";
+import { useIsOnline } from "@/hooks/useNetworkQ";
 
-// ──────────────────────────────────────────────
-// TanStack Query client
-// ──────────────────────────────────────────────
+SplashScreen.preventAutoHideAsync();
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -26,20 +46,56 @@ const queryClient = new QueryClient({
   },
 });
 
-// ──────────────────────────────────────────────
-// Route guard
-// Must be rendered INSIDE QueryClientProvider so any
-// child queries in guarded screens have access to the client
-// ──────────────────────────────────────────────
+// ─── OfflineBanner ────────────────────────────────────────────────────────────
+// Shown at top of screen when offline — subtle, non-blocking.
+
+import { View, Text } from "react-native";
+import { WifiOff } from "lucide-react-native";
+
+function OfflineBanner({ visible }: { visible: boolean }) {
+  if (!visible) return null;
+  return (
+    <View
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 999,
+        backgroundColor: "#1F2937",
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        paddingTop: 48, // below status bar
+        paddingBottom: 10,
+        gap: 8,
+      }}
+    >
+      <WifiOff size={14} color="#F9FAFB" />
+      <Text
+        style={{
+          color: "#F9FAFB",
+          fontSize: 12,
+          fontWeight: "600",
+          letterSpacing: 0.2,
+        }}
+      >
+        You're offline — showing downloaded content only
+      </Text>
+    </View>
+  );
+}
+
+// ─── RouteGuard ───────────────────────────────────────────────────────────────
+
 function RouteGuard() {
   const user = useAuthStore(selectUser);
   const isHydrated = useAuthStore(selectIsHydrated);
   const setHydrated = useAuthStore((s) => s.setHydrated);
   const segments = useSegments();
   const router = useRouter();
+  const isOnline = useIsOnline();
 
-  // Signal guard to activate after first render
-  // MMKV data is already in Zustand — this just flips the flag
   useEffect(() => {
     setHydrated();
   }, []);
@@ -50,7 +106,33 @@ function RouteGuard() {
     const inAuth = segments[0] === "(auth)";
     const inStudent = segments[0] === "(studentDashboard)";
     const inProfessor = segments[0] === "(professor)";
+    const inDownloads =
+      segments[0] === "(studentDashboard)" && segments[1] === "downloads";
 
+    // ── OFFLINE ────────────────────────────────────────────────────────────
+    if (!isOnline) {
+      if (!user) {
+        // No cached user — can't do anything offline, keep on login screen
+        // Login screen itself will show a network error when they try to log in
+        if (!inAuth) router.replace("/(auth)/login");
+        return;
+      }
+
+      // Valid cached user + offline
+      if (user.role === "student") {
+        // Only allow downloads screen offline — redirect everything else
+        if (!inDownloads) {
+          router.replace("/(studentDashboard)/downloads");
+        }
+        return;
+      }
+
+      // Professor offline — nothing to show offline, keep on login
+      if (!inAuth) router.replace("/(auth)/login");
+      return;
+    }
+
+    // ── ONLINE ─────────────────────────────────────────────────────────────
     if (!user) {
       if (!inAuth) router.replace("/(auth)/login");
       return;
@@ -58,40 +140,50 @@ function RouteGuard() {
 
     if (user.role === "student" && !inStudent) {
       router.replace("/(studentDashboard)/home");
-    } else if (user.role === "professor" && !inProfessor) {
-      router.replace("/(professor)/dashboard");
+      return;
     }
-  }, [user, isHydrated, segments]);
+
+    if (user.role === "professor" && !inProfessor) {
+      router.replace("/(professor)/dashboard");
+      return;
+    }
+
+    // Student came back online while on downloads screen
+    // → release them to home so all tabs are accessible again
+    if (isOnline && user.role === "student" && inStudent && inDownloads) {
+      // Don't force redirect — let them stay on downloads if they want.
+      // They can tap other tabs freely now that they're online.
+      // Only redirect if they somehow ended up ONLY on downloads after reconnect
+      // by checking segment depth — leave this to natural tab navigation.
+    }
+  }, [user, isHydrated, segments, isOnline]);
 
   return null;
 }
 
-// ──────────────────────────────────────────────
-// Initial route — expo-router starts here
-// ──────────────────────────────────────────────
 export const unstable_settings = {
   initialRouteName: "(auth)",
 };
 
-// ──────────────────────────────────────────────
-// Root layout
-// Provider order (outermost → innermost):
-//   GestureHandlerRootView
-//     ThemeProvider
-//       QueryClientProvider   ← added, was missing
-//         RouteGuard          ← now actually rendered
-//         Slot
-//         StatusBar
-//         Toast
-// ──────────────────────────────────────────────
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const [appReady, setAppReady] = useState(false);
+  const isOnline = useIsOnline();
+  const user = useAuthStore(selectUser);
 
   useEffect(() => {
-    // Generate + store device ID once on app start
-    // Non-blocking — doesn't delay first render
-    initDeviceId().catch(console.error);
+    initDeviceId()
+      .catch(console.error)
+      .finally(async () => {
+        setAppReady(true);
+        await SplashScreen.hideAsync();
+      });
   }, []);
+
+  if (!appReady) return null;
+
+  // Show offline banner only for logged-in students
+  const showOfflineBanner = !isOnline && !!user && user.role === "student";
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -99,6 +191,7 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <RouteGuard />
           <Slot />
+          {showOfflineBanner && <OfflineBanner visible />}
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Toast />
         </QueryClientProvider>
