@@ -1,15 +1,8 @@
 // ============================================================
 // app/(professor)/add-class.tsx
-//
-// 3-tab screen: Subject | Topic | Student
-//
-// Theme:
-//   - Subject tab → green accent throughout
-//   - Topic tab   → violet accent throughout (fully consistent)
-//   - Student tab → green accent throughout
-//
-// All forms share identical structure and Moti animation patterns.
-// BottomSheetPicker is a single generic component.
+// NativeWind v4 + Moti animations
+// 3-tab: Subject (green) | Topic (violet, fully consistent) | Student (green)
+// BottomSheetPicker is generic — accent-aware
 // ============================================================
 
 import React, { useState } from "react";
@@ -39,7 +32,6 @@ import {
   EyeOff,
   BookMarked,
 } from "lucide-react-native";
-
 import type { BatchListItem } from "@/type/professor.type";
 import {
   useCreateStudent,
@@ -49,82 +41,52 @@ import {
   useProfessorBatchDetail,
 } from "@/hooks/useProfQuery";
 
-// ── design tokens ──────────────────────────────────────────
-const C = {
-  bg: "#F7F8FC",
-  card: "#FFFFFF",
-  cardBorder: "#E8EAF0",
-  green: "#22C55E",
-  greenFaint: "#F0FDF4",
-  greenBorder: "#86EFAC",
-  muted: "#94A3B8",
-  mutedLight: "#E2E8F0",
-  label: "#94A3B8",
-  inputBorder: "#E8EAF0",
-  textPrimary: "#0F172A",
-  textSecondary: "#64748B",
-  disabledBg: "#F1F5F9",
-  disabledText: "#CBD5E1",
-  red: "#EF4444",
-  redFaint: "#FEF2F2",
-  violet: "#8B5CF6",
-  violetFaint: "#F5F3FF",
-  violetBorder: "#DDD6FE",
-  shimmer: "#EEF0F5",
+// ── accent config ──────────────────────────────────────────
+type Accent = "green" | "violet";
+
+const ACCENT = {
+  green: {
+    ring: "#22C55E",
+    border: "#86EFAC",
+    faint: "#F0FDF4",
+    iconColor: "#22C55E",
+    text: "text-green-600",
+    bg: "bg-green-50",
+    btnBg: "#22C55E",
+    selectedBg: "#F0FDF4",
+  },
+  violet: {
+    ring: "#8B5CF6",
+    border: "#DDD6FE",
+    faint: "#F5F3FF",
+    iconColor: "#8B5CF6",
+    text: "text-violet-600",
+    bg: "bg-violet-50",
+    btnBg: "#8B5CF6",
+    selectedBg: "#F5F3FF",
+  },
 };
 
-// ── Skeleton ────────────────────────────────────────────────
-function SkeletonBox({
-  width,
-  height,
-  borderRadius = 8,
-  delay = 0,
-}: {
-  width: number | string;
-  height: number;
-  borderRadius?: number;
-  delay?: number;
-}) {
-  return (
-    <MotiView
-      from={{ opacity: 0.4 }}
-      animate={{ opacity: 1 }}
-      transition={{ type: "timing", duration: 700, loop: true, delay }}
-      style={{
-        width: width as any,
-        height,
-        borderRadius,
-        backgroundColor: C.shimmer,
-      }}
-    />
-  );
-}
-
-// ── Field label ─────────────────────────────────────────────
+// ── Shared: field label ────────────────────────────────────
 function FieldLabel({
   text,
-  accent,
+  accent = "green",
 }: {
   text: string;
-  accent?: string;
+  accent?: Accent;
 }) {
   return (
     <Text
-      style={{
-        fontSize: 11,
-        fontWeight: "700",
-        color: accent ?? C.label,
-        textTransform: "uppercase",
-        letterSpacing: 1.2,
-        marginBottom: 10,
-      }}
+      className={`text-[11px] font-bold uppercase tracking-widest mb-2.5 ${
+        accent === "violet" ? "text-violet-400" : "text-slate-400"
+      }`}
     >
       {text}
     </Text>
   );
 }
 
-// ── Styled input ────────────────────────────────────────────
+// ── Shared: styled text input ──────────────────────────────
 function StyledInput({
   value,
   onChangeText,
@@ -137,7 +99,7 @@ function StyledInput({
   autoCapitalize,
   secureTextEntry,
   rightElement,
-  accentColor,
+  accent = "green",
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -150,17 +112,10 @@ function StyledInput({
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
   secureTextEntry?: boolean;
   rightElement?: React.ReactNode;
-  accentColor?: string;
+  accent?: Accent;
 }) {
-  const accent = accentColor ?? C.green;
-  const borderColor = focused
-    ? accent
-    : hasValue
-      ? accentColor === C.violet
-        ? C.violetBorder
-        : C.greenBorder
-      : C.inputBorder;
-
+  const a = ACCENT[accent];
+  const borderColor = focused ? a.ring : hasValue ? a.border : "#E8EAF0";
   return (
     <MotiView
       animate={{ borderColor }}
@@ -171,7 +126,7 @@ function StyledInput({
         overflow: "hidden",
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: C.card,
+        backgroundColor: "#fff",
       }}
     >
       <TextInput
@@ -180,7 +135,7 @@ function StyledInput({
         onFocus={onFocus}
         onBlur={onBlur}
         placeholder={placeholder}
-        placeholderTextColor={C.muted}
+        placeholderTextColor="#CBD5E1"
         keyboardType={keyboardType ?? "default"}
         autoCapitalize={autoCapitalize ?? "sentences"}
         secureTextEntry={secureTextEntry}
@@ -190,17 +145,15 @@ function StyledInput({
           height: 54,
           fontSize: 15,
           fontWeight: "500",
-          color: C.textPrimary,
+          color: "#0F172A",
         }}
       />
-      {rightElement && (
-        <View style={{ paddingRight: 14 }}>{rightElement}</View>
-      )}
+      {rightElement && <View style={{ paddingRight: 14 }}>{rightElement}</View>}
     </MotiView>
   );
 }
 
-// ── Generic bottom-sheet picker ────────────────────────────
+// ── Shared: bottom-sheet picker ────────────────────────────
 function BottomSheetPicker<T extends { id: string; name: string }>({
   items,
   selectedId,
@@ -209,7 +162,7 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
   placeholder,
   title,
   renderSubtitle,
-  accentColor,
+  accent = "green",
   disabled,
 }: {
   items: T[];
@@ -219,14 +172,12 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
   placeholder: string;
   title: string;
   renderSubtitle?: (item: T) => string;
-  accentColor?: string;
+  accent?: Accent;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const selected = items.find((b) => b.id === selectedId);
-  const accent = accentColor ?? C.green;
-  const selectedBorderColor =
-    accentColor === C.violet ? C.violetBorder : C.greenBorder;
+  const a = ACCENT[accent];
 
   return (
     <>
@@ -241,14 +192,14 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
       >
         <MotiView
           animate={{
-            borderColor: selectedId ? selectedBorderColor : C.inputBorder,
+            borderColor: selectedId ? a.border : "#E8EAF0",
             opacity: disabled ? 0.45 : 1,
           }}
           transition={{ type: "timing", duration: 200 }}
           style={{
             borderRadius: 16,
             borderWidth: 1.5,
-            backgroundColor: C.card,
+            backgroundColor: "#fff",
             height: 54,
             paddingHorizontal: 16,
             flexDirection: "row",
@@ -257,21 +208,21 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
           }}
         >
           {loading ? (
-            <ActivityIndicator size="small" color={accent} />
+            <ActivityIndicator size="small" color={a.ring} />
           ) : (
             <>
               <Text
                 style={{
                   fontSize: 15,
                   fontWeight: "500",
-                  color: selected ? C.textPrimary : C.muted,
+                  color: selected ? "#0F172A" : "#CBD5E1",
                   flex: 1,
                 }}
                 numberOfLines={1}
               >
                 {selected ? selected.name : placeholder}
               </Text>
-              <ChevronDown size={18} color={C.muted} strokeWidth={2} />
+              <ChevronDown size={18} color="#94A3B8" strokeWidth={2} />
             </>
           )}
         </MotiView>
@@ -293,7 +244,7 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
               bottom: 0,
               left: 0,
               right: 0,
-              backgroundColor: C.card,
+              backgroundColor: "#fff",
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
               paddingTop: 20,
@@ -301,43 +252,24 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
               maxHeight: "60%",
             }}
           >
-            {/* handle bar */}
-            <View
-              style={{
-                width: 36,
-                height: 4,
-                borderRadius: 2,
-                backgroundColor: C.mutedLight,
-                alignSelf: "center",
-                marginBottom: 16,
-              }}
-            />
-            <Text
-              style={{
-                fontSize: 14,
-                fontWeight: "700",
-                color: C.label,
-                textTransform: "uppercase",
-                letterSpacing: 1.1,
-                marginBottom: 16,
-                paddingHorizontal: 20,
-              }}
-            >
+            {/* handle */}
+            <View className="w-9 h-1 rounded-full bg-slate-200 self-center mb-4" />
+            <Text className="text-[13px] font-bold text-slate-400 uppercase tracking-widest mb-4 px-5">
               {title}
             </Text>
             <FlatList
               data={items}
               keyExtractor={(b) => b.id}
               renderItem={({ item, index }) => {
-                const isSelected = item.id === selectedId;
-                const subtitle = renderSubtitle?.(item);
+                const isSel = item.id === selectedId;
+                const sub = renderSubtitle?.(item);
                 return (
                   <MotiView
                     from={{ opacity: 0, translateY: 6 }}
                     animate={{ opacity: 1, translateY: 0 }}
                     transition={{
                       type: "timing",
-                      duration: 220,
+                      duration: 200,
                       delay: index * 40,
                     }}
                   >
@@ -353,37 +285,27 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
                         justifyContent: "space-between",
                         paddingHorizontal: 20,
                         paddingVertical: 16,
-                        backgroundColor: isSelected
-                          ? accentColor === C.violet
-                            ? C.violetFaint
-                            : C.greenFaint
-                          : C.card,
+                        backgroundColor: isSel ? a.selectedBg : "#fff",
                       }}
                     >
                       <View style={{ flex: 1 }}>
                         <Text
                           style={{
                             fontSize: 15,
-                            fontWeight: isSelected ? "700" : "500",
-                            color: isSelected ? accent : C.textPrimary,
+                            fontWeight: isSel ? "700" : "500",
+                            color: isSel ? a.ring : "#0F172A",
                           }}
                         >
                           {item.name}
                         </Text>
-                        {subtitle && (
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              color: C.muted,
-                              marginTop: 2,
-                            }}
-                          >
-                            {subtitle}
+                        {sub && (
+                          <Text className="text-[12px] text-slate-400 mt-0.5">
+                            {sub}
                           </Text>
                         )}
                       </View>
-                      {isSelected && (
-                        <Check size={18} color={accent} strokeWidth={2.5} />
+                      {isSel && (
+                        <Check size={18} color={a.ring} strokeWidth={2.5} />
                       )}
                     </Pressable>
                   </MotiView>
@@ -397,7 +319,7 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
   );
 }
 
-// ── Save button ─────────────────────────────────────────────
+// ── Shared: save button ────────────────────────────────────
 function SaveButton({
   onPress,
   disabled,
@@ -406,7 +328,7 @@ function SaveButton({
   idleLabel,
   savedLabel,
   icon,
-  accentColor,
+  accent = "green",
 }: {
   onPress: () => void;
   disabled: boolean;
@@ -415,16 +337,15 @@ function SaveButton({
   idleLabel: string;
   savedLabel: string;
   icon: React.ReactNode;
-  accentColor?: string;
+  accent?: Accent;
 }) {
-  const accent = accentColor ?? C.green;
+  const a = ACCENT[accent];
   const active = !disabled && !saving;
-
   return (
     <Pressable onPress={onPress} disabled={disabled || saving}>
       <MotiView
         animate={{
-          backgroundColor: saved ? accent : active ? accent : C.disabledBg,
+          backgroundColor: active || saved ? a.btnBg : "#F1F5F9",
           scale: saving ? 0.97 : 1,
         }}
         transition={{ type: "spring", damping: 16, stiffness: 200 }}
@@ -433,9 +354,7 @@ function SaveButton({
           borderRadius: 16,
           alignItems: "center",
           justifyContent: "center",
-          flexDirection: "row",
-          gap: 10,
-          shadowColor: accent,
+          shadowColor: a.btnBg,
           shadowOffset: { width: 0, height: 8 },
           shadowOpacity: active ? 0.28 : 0,
           shadowRadius: 16,
@@ -445,7 +364,7 @@ function SaveButton({
         <AnimatePresence>
           {saving ? (
             <MotiView
-              key="saving"
+              key="s"
               from={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}
@@ -455,7 +374,7 @@ function SaveButton({
             </MotiView>
           ) : saved ? (
             <MotiView
-              key="saved"
+              key="ok"
               from={{ opacity: 0, scale: 0.7 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.7 }}
@@ -463,13 +382,13 @@ function SaveButton({
               style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
             >
               <Check size={18} color="#fff" strokeWidth={3} />
-              <Text style={{ color: "#fff", fontSize: 15, fontWeight: "800" }}>
+              <Text className="text-white text-[15px] font-extrabold">
                 {savedLabel}
               </Text>
             </MotiView>
           ) : (
             <MotiView
-              key="idle"
+              key="i"
               from={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -479,7 +398,7 @@ function SaveButton({
               {icon}
               <Text
                 style={{
-                  color: active ? "#fff" : C.disabledText,
+                  color: active ? "#fff" : "#CBD5E1",
                   fontSize: 15,
                   fontWeight: "800",
                 }}
@@ -494,16 +413,73 @@ function SaveButton({
   );
 }
 
-// ── Add Subject form ────────────────────────────────────────
+// ── Illustration card ──────────────────────────────────────
+function IllustrationCard({
+  icon: Icon,
+  title,
+  subtitle,
+  accent = "green",
+}: {
+  icon: any;
+  title: string;
+  subtitle: string;
+  accent?: Accent;
+}) {
+  const a = ACCENT[accent];
+  return (
+    <MotiView
+      from={{ opacity: 0, scale: 0.94 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ type: "spring", damping: 18, stiffness: 180, delay: 60 }}
+      style={{
+        backgroundColor: a.faint,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        borderColor: a.border,
+        padding: 20,
+        alignItems: "center",
+        gap: 8,
+      }}
+    >
+      <View
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: 16,
+          backgroundColor: a.btnBg,
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 4,
+          shadowColor: a.btnBg,
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.28,
+          shadowRadius: 10,
+          elevation: 5,
+        }}
+      >
+        <Icon size={26} color="#fff" strokeWidth={2} />
+      </View>
+      <Text className="text-[15px] font-bold text-slate-900 text-center">
+        {title}
+      </Text>
+      <Text className="text-[13px] text-slate-400 text-center leading-[18px]">
+        {subtitle}
+      </Text>
+    </MotiView>
+  );
+}
+
+// ── Add Subject form ───────────────────────────────────────
 function AddSubjectForm() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [selectedBatchId, setSelectedBatchId] = useState("");
-  const [nameFocused, setNameFocused] = useState(false);
-  const [descFocused, setDescFocused] = useState(false);
+  const [selectedBatchId, setBatchId] = useState("");
+  const [nameFocused, setNameF] = useState(false);
+  const [descFocused, setDescF] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const { data: batches = [], isLoading: batchesLoading } = useProfessorBatches();
+  const { data: batches = [], isLoading: batchesLoading } =
+    useProfessorBatches();
   const { mutate: createSubject, isPending: saving } = useCreateSubject();
 
   const selectedBatch = batches.find((b) => b.id === selectedBatchId);
@@ -512,7 +488,6 @@ function AddSubjectForm() {
   const handleSave = () => {
     if (!canSave) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
     createSubject(
       {
         batchId: selectedBatchId,
@@ -534,14 +509,14 @@ function AddSubjectForm() {
             setSaved(false);
             setName("");
             setDescription("");
-            setSelectedBatchId("");
+            setBatchId("");
           }, 2000);
         },
         onError: (err: any) => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
           Toast.show({
             type: "error",
-            text1: "Failed to create subject",
+            text1: "Failed",
             text2: err?.response?.data?.message ?? "Something went wrong",
           });
         },
@@ -550,127 +525,85 @@ function AddSubjectForm() {
   };
 
   return (
-    <View style={{ gap: 24 }}>
-      {/* illustration card — green */}
-      <MotiView
-        from={{ opacity: 0, scale: 0.94 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: "spring", damping: 18, stiffness: 180, delay: 60 }}
-        style={{
-          backgroundColor: C.greenFaint,
-          borderRadius: 20,
-          borderWidth: 1.5,
-          borderColor: C.greenBorder,
-          padding: 20,
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <View
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 16,
-            backgroundColor: C.green,
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 4,
-          }}
-        >
-          <BookOpen size={26} color="#fff" strokeWidth={2} />
-        </View>
-        <Text
-          style={{ fontSize: 15, fontWeight: "700", color: C.textPrimary }}
-        >
-          New Subject{selectedBatch ? ` — ${selectedBatch.name}` : ""}
-        </Text>
-        <Text
-          style={{
-            fontSize: 13,
-            color: C.muted,
-            textAlign: "center",
-            lineHeight: 18,
-          }}
-        >
-          {selectedBatch
+    <View style={{ gap: 22 }}>
+      <IllustrationCard
+        icon={BookOpen}
+        title={
+          selectedBatch ? `New Subject — ${selectedBatch.name}` : "New Subject"
+        }
+        subtitle={
+          selectedBatch
             ? `Adding to ${selectedBatch.name} · ${selectedBatch._count.subjects} subjects so far`
-            : "Select a batch first, then name your subject."}
-        </Text>
-      </MotiView>
+            : "Select a batch first, then name your subject."
+        }
+        accent="green"
+      />
 
-      {/* batch picker */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 100 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 100 }}
       >
-        <FieldLabel text="Add to Batch" />
+        <FieldLabel text="Add to Batch" accent="green" />
         <BottomSheetPicker
           items={batches}
           selectedId={selectedBatchId}
-          onSelect={(b) => setSelectedBatchId(b.id)}
+          onSelect={(b) => setBatchId(b.id)}
           loading={batchesLoading}
           placeholder="Select a batch…"
           title="Select Batch"
+          accent="green"
           renderSubtitle={(b) =>
             `${b._count.subjects} subjects · ${b._count.enrollments} students`
           }
         />
         {!batchesLoading && batches.length === 0 && (
-          <Text
-            style={{
-              fontSize: 12,
-              color: C.red,
-              marginTop: 8,
-              marginLeft: 4,
-            }}
-          >
+          <Text className="text-[12px] text-red-500 mt-2 ml-1">
             No batches found. Create a batch first.
           </Text>
         )}
       </MotiView>
 
-      {/* subject name */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 160 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 160 }}
       >
-        <FieldLabel text="Subject Name" />
+        <FieldLabel text="Subject Name" accent="green" />
         <StyledInput
           value={name}
           onChangeText={setName}
           placeholder="e.g. Human Anatomy"
           focused={nameFocused}
-          onFocus={() => setNameFocused(true)}
-          onBlur={() => setNameFocused(false)}
+          onFocus={() => setNameF(true)}
+          onBlur={() => setNameF(false)}
           hasValue={!!name}
+          accent="green"
         />
       </MotiView>
 
-      {/* description */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 200 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 200 }}
       >
-        <FieldLabel text="Description (optional)" />
+        <FieldLabel text="Description (optional)" accent="green" />
         <StyledInput
           value={description}
           onChangeText={setDescription}
           placeholder="Brief description of this subject"
           focused={descFocused}
-          onFocus={() => setDescFocused(true)}
-          onBlur={() => setDescFocused(false)}
+          onFocus={() => setDescF(true)}
+          onBlur={() => setDescF(false)}
           hasValue={!!description}
+          accent="green"
         />
       </MotiView>
 
-      {/* button */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 240 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 240 }}
       >
         <SaveButton
           onPress={handleSave}
@@ -679,10 +612,11 @@ function AddSubjectForm() {
           saved={saved}
           idleLabel="Add Subject"
           savedLabel="Subject Created!"
+          accent="green"
           icon={
             <BookOpen
               size={18}
-              color={canSave ? "#fff" : C.disabledText}
+              color={canSave ? "#fff" : "#CBD5E1"}
               strokeWidth={2.5}
             />
           }
@@ -692,17 +626,18 @@ function AddSubjectForm() {
   );
 }
 
-// ── Add Topic form ──────────────────────────────────────────
+// ── Add Topic form ─────────────────────────────────────────
 function AddTopicForm() {
-  const [selectedBatchId, setSelectedBatchId] = useState("");
-  const [selectedSubjectId, setSelectedSubjectId] = useState("");
+  const [selectedBatchId, setBatchId] = useState("");
+  const [selectedSubjectId, setSubjectId] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [nameFocused, setNameFocused] = useState(false);
-  const [descFocused, setDescFocused] = useState(false);
+  const [nameFocused, setNameF] = useState(false);
+  const [descFocused, setDescF] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const { data: batches = [], isLoading: batchesLoading } = useProfessorBatches();
+  const { data: batches = [], isLoading: batchesLoading } =
+    useProfessorBatches();
   const { data: batchDetail, isLoading: batchDetailLoading } =
     useProfessorBatchDetail(selectedBatchId);
   const { mutate: createTopic, isPending: saving } = useCreateTopic();
@@ -713,15 +648,9 @@ function AddTopicForm() {
 
   const canSave = !!name.trim() && !!selectedSubjectId && !saving;
 
-  const handleBatchSelect = (b: BatchListItem) => {
-    setSelectedBatchId(b.id);
-    setSelectedSubjectId("");
-  };
-
   const handleSave = () => {
     if (!canSave) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
     createTopic(
       {
         subjectId: selectedSubjectId,
@@ -749,7 +678,7 @@ function AddTopicForm() {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
           Toast.show({
             type: "error",
-            text1: "Failed to create topic",
+            text1: "Failed",
             text2: err?.response?.data?.message ?? "Something went wrong",
           });
         },
@@ -758,161 +687,109 @@ function AddTopicForm() {
   };
 
   return (
-    <View style={{ gap: 24 }}>
-      {/* illustration card — VIOLET (matches topic accent) */}
-      <MotiView
-        from={{ opacity: 0, scale: 0.94 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: "spring", damping: 18, stiffness: 180, delay: 60 }}
-        style={{
-          backgroundColor: C.violetFaint,
-          borderRadius: 20,
-          borderWidth: 1.5,
-          borderColor: C.violetBorder,
-          padding: 20,
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <View
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 16,
-            backgroundColor: C.violet,
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 4,
-            shadowColor: C.violet,
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.3,
-            shadowRadius: 10,
-            elevation: 5,
-          }}
-        >
-          <BookMarked size={26} color="#fff" strokeWidth={2} />
-        </View>
-        <Text
-          style={{ fontSize: 15, fontWeight: "700", color: C.textPrimary }}
-        >
-          New Topic
-          {selectedSubject ? ` — ${selectedSubject.name}` : ""}
-        </Text>
-        <Text
-          style={{
-            fontSize: 13,
-            color: C.muted,
-            textAlign: "center",
-            lineHeight: 18,
-          }}
-        >
-          {selectedSubject
+    <View style={{ gap: 22 }}>
+      <IllustrationCard
+        icon={BookMarked}
+        title={
+          selectedSubject ? `New Topic — ${selectedSubject.name}` : "New Topic"
+        }
+        subtitle={
+          selectedSubject
             ? `Adding to ${selectedSubject.name} · ${selectedSubject._count.topics} topics so far`
-            : "Pick a batch → subject, then name your topic."}
-        </Text>
-      </MotiView>
+            : "Pick a batch → subject, then name your topic."
+        }
+        accent="violet"
+      />
 
-      {/* batch picker */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 100 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 100 }}
       >
-        <FieldLabel text="Batch" accent={C.violet} />
+        <FieldLabel text="Batch" accent="violet" />
         <BottomSheetPicker
           items={batches}
           selectedId={selectedBatchId}
-          onSelect={handleBatchSelect}
+          onSelect={(b) => {
+            setBatchId(b.id);
+            setSubjectId("");
+          }}
           loading={batchesLoading}
           placeholder="Select a batch…"
           title="Select Batch"
-          accentColor={C.violet}
+          accent="violet"
           renderSubtitle={(b) =>
             `${b._count.subjects} subjects · ${b._count.enrollments} students`
           }
         />
         {!batchesLoading && batches.length === 0 && (
-          <Text
-            style={{
-              fontSize: 12,
-              color: C.red,
-              marginTop: 8,
-              marginLeft: 4,
-            }}
-          >
+          <Text className="text-[12px] text-red-500 mt-2 ml-1">
             No batches found. Create a batch first.
           </Text>
         )}
       </MotiView>
 
-      {/* subject picker — dimmed until batch selected */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
-        animate={{
-          opacity: selectedBatchId ? 1 : 0.4,
-          translateY: 0,
-        }}
-        transition={{ type: "timing", duration: 360, delay: 140 }}
+        animate={{ opacity: selectedBatchId ? 1 : 0.4, translateY: 0 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 140 }}
       >
-        <FieldLabel text="Subject" accent={C.violet} />
+        <FieldLabel text="Subject" accent="violet" />
         <BottomSheetPicker
           items={subjects}
           selectedId={selectedSubjectId}
-          onSelect={(s) => setSelectedSubjectId(s.id)}
+          onSelect={(s) => setSubjectId(s.id)}
           loading={batchDetailLoading}
           placeholder={
             selectedBatchId ? "Select a subject…" : "Select a batch first"
           }
           title="Select Subject"
-          accentColor={C.violet}
+          accent="violet"
           disabled={!selectedBatchId}
           renderSubtitle={(s) => `${s._count.topics} topics`}
         />
       </MotiView>
 
-      {/* topic name */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 180 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 180 }}
       >
-        <FieldLabel text="Topic Name" accent={C.violet} />
+        <FieldLabel text="Topic Name" accent="violet" />
         <StyledInput
           value={name}
           onChangeText={setName}
           placeholder="e.g. Upper Limb Anatomy"
           focused={nameFocused}
-          onFocus={() => setNameFocused(true)}
-          onBlur={() => setNameFocused(false)}
+          onFocus={() => setNameF(true)}
+          onBlur={() => setNameF(false)}
           hasValue={!!name}
-          accentColor={C.violet}
+          accent="violet"
         />
       </MotiView>
 
-      {/* description */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 210 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 215 }}
       >
-        <FieldLabel text="Description (optional)" accent={C.violet} />
+        <FieldLabel text="Description (optional)" accent="violet" />
         <StyledInput
           value={description}
           onChangeText={setDescription}
           placeholder="What will students learn in this topic?"
           focused={descFocused}
-          onFocus={() => setDescFocused(true)}
-          onBlur={() => setDescFocused(false)}
+          onFocus={() => setDescF(true)}
+          onBlur={() => setDescF(false)}
           hasValue={!!description}
-          accentColor={C.violet}
+          accent="violet"
         />
       </MotiView>
 
-      {/* button */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 250 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 250 }}
       >
         <SaveButton
           onPress={handleSave}
@@ -921,37 +798,37 @@ function AddTopicForm() {
           saved={saved}
           idleLabel="Add Topic"
           savedLabel="Topic Created!"
+          accent="violet"
           icon={
             <BookMarked
               size={18}
-              color={canSave ? "#fff" : C.disabledText}
+              color={canSave ? "#fff" : "#CBD5E1"}
               strokeWidth={2.5}
             />
           }
-          accentColor={C.violet}
         />
       </MotiView>
     </View>
   );
 }
 
-// ── Add Student form ────────────────────────────────────────
+// ── Add Student form ───────────────────────────────────────
 type PayStatus = "paid" | "unpaid";
 
 function AddStudentForm() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [showPassword, setShowPass] = useState(false);
   const [payStatus, setPayStatus] = useState<PayStatus>("paid");
-  const [selectedBatchId, setSelectedBatchId] = useState("");
-
-  const [nameFocused, setNameFocused] = useState(false);
-  const [emailFocused, setEmailFocused] = useState(false);
-  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [selectedBatchId, setBatchId] = useState("");
+  const [nameFocused, setNameF] = useState(false);
+  const [emailFocused, setEmailF] = useState(false);
+  const [passwordFocused, setPassF] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const { data: batches = [], isLoading: batchesLoading } = useProfessorBatches();
+  const { data: batches = [], isLoading: batchesLoading } =
+    useProfessorBatches();
   const { mutate: createStudent, isPending: saving } = useCreateStudent();
 
   const canSave =
@@ -964,7 +841,6 @@ function AddStudentForm() {
   const handleSave = () => {
     if (!canSave) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
     createStudent(
       {
         fullName: fullName.trim(),
@@ -987,7 +863,7 @@ function AddStudentForm() {
             setFullName("");
             setEmail("");
             setPassword("");
-            setSelectedBatchId("");
+            setBatchId("");
             setPayStatus("paid");
           }, 2000);
         },
@@ -995,7 +871,7 @@ function AddStudentForm() {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
           Toast.show({
             type: "error",
-            text1: "Failed to add student",
+            text1: "Failed",
             text2: err?.response?.data?.message ?? "Something went wrong",
           });
         },
@@ -1005,128 +881,112 @@ function AddStudentForm() {
 
   return (
     <View style={{ gap: 22 }}>
-      {/* batch picker */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 60 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 60 }}
       >
-        <FieldLabel text="Enroll in Batch" />
+        <FieldLabel text="Enroll in Batch" accent="green" />
         <BottomSheetPicker
           items={batches}
           selectedId={selectedBatchId}
-          onSelect={(b) => setSelectedBatchId(b.id)}
+          onSelect={(b) => setBatchId(b.id)}
           loading={batchesLoading}
           placeholder="Select a batch…"
           title="Select Batch"
+          accent="green"
           renderSubtitle={(b) =>
             `${b._count.subjects} subjects · ${b._count.enrollments} students`
           }
         />
         {!batchesLoading && batches.length === 0 && (
-          <Text
-            style={{
-              fontSize: 12,
-              color: C.red,
-              marginTop: 8,
-              marginLeft: 4,
-            }}
-          >
+          <Text className="text-[12px] text-red-500 mt-2 ml-1">
             No batches found. Create a batch first.
           </Text>
         )}
       </MotiView>
 
-      {/* full name */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 110 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 110 }}
       >
-        <FieldLabel text="Full Name" />
+        <FieldLabel text="Full Name" accent="green" />
         <StyledInput
           value={fullName}
           onChangeText={setFullName}
           placeholder="e.g. Dr. Ahmed Khan"
           focused={nameFocused}
-          onFocus={() => setNameFocused(true)}
-          onBlur={() => setNameFocused(false)}
+          onFocus={() => setNameF(true)}
+          onBlur={() => setNameF(false)}
           hasValue={!!fullName}
+          accent="green"
         />
       </MotiView>
 
-      {/* email */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 150 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 150 }}
       >
-        <FieldLabel text="Email Address" />
+        <FieldLabel text="Email Address" accent="green" />
         <StyledInput
           value={email}
           onChangeText={setEmail}
           placeholder="student@university.edu"
           focused={emailFocused}
-          onFocus={() => setEmailFocused(true)}
-          onBlur={() => setEmailFocused(false)}
+          onFocus={() => setEmailF(true)}
+          onBlur={() => setEmailF(false)}
           hasValue={!!email}
           keyboardType="email-address"
           autoCapitalize="none"
+          accent="green"
         />
       </MotiView>
 
-      {/* password */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 190 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 190 }}
       >
-        <FieldLabel text="Temporary Password" />
+        <FieldLabel text="Temporary Password" accent="green" />
         <StyledInput
           value={password}
           onChangeText={setPassword}
           placeholder="Min 8 characters"
           focused={passwordFocused}
-          onFocus={() => setPasswordFocused(true)}
-          onBlur={() => setPasswordFocused(false)}
+          onFocus={() => setPassF(true)}
+          onBlur={() => setPassF(false)}
           hasValue={!!password}
           secureTextEntry={!showPassword}
           autoCapitalize="none"
+          accent="green"
           rightElement={
-            <Pressable onPress={() => setShowPassword((v) => !v)}>
+            <Pressable onPress={() => setShowPass((v) => !v)}>
               {showPassword ? (
-                <EyeOff size={18} color={C.muted} strokeWidth={2} />
+                <EyeOff size={18} color="#94A3B8" strokeWidth={2} />
               ) : (
-                <Eye size={18} color={C.muted} strokeWidth={2} />
+                <Eye size={18} color="#94A3B8" strokeWidth={2} />
               )}
             </Pressable>
           }
         />
-        <Text
-          style={{
-            fontSize: 11,
-            color: C.muted,
-            marginTop: 6,
-            marginLeft: 4,
-          }}
-        >
+        <Text className="text-[11px] text-slate-400 mt-1.5 ml-1">
           Student will receive credentials via email
         </Text>
       </MotiView>
 
-      {/* payment status */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 220 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 225 }}
       >
-        <FieldLabel text="Payment Status" />
-        <View style={{ flexDirection: "row", gap: 12 }}>
+        <FieldLabel text="Payment Status" accent="green" />
+        <View className="flex-row" style={{ gap: 12 }}>
           {(["paid", "unpaid"] as PayStatus[]).map((status) => {
-            const selected = payStatus === status;
+            const sel = payStatus === status;
             const isPaid = status === "paid";
-            const activeBg = isPaid ? C.green : C.red;
-
+            const activeBg = isPaid ? "#22C55E" : "#EF4444";
             return (
               <Pressable
                 key={status}
@@ -1138,39 +998,34 @@ function AddStudentForm() {
               >
                 <MotiView
                   animate={{
-                    backgroundColor: selected ? activeBg : C.card,
-                    borderColor: selected ? activeBg : C.cardBorder,
-                    scale: selected ? 1.03 : 1,
+                    backgroundColor: sel ? activeBg : "#fff",
+                    borderColor: sel ? activeBg : "#E8EAF0",
+                    scale: sel ? 1.03 : 1,
                   }}
-                  transition={{
-                    type: "spring",
-                    damping: 16,
-                    stiffness: 220,
-                  }}
+                  transition={{ type: "spring", damping: 16, stiffness: 220 }}
                   style={{
                     borderWidth: 1.5,
                     borderRadius: 16,
                     paddingVertical: 16,
                     alignItems: "center",
-                    justifyContent: "center",
                     gap: 8,
-                    shadowColor: selected ? activeBg : "#000",
+                    shadowColor: sel ? activeBg : "#000",
                     shadowOffset: { width: 0, height: 4 },
-                    shadowOpacity: selected ? 0.22 : 0.04,
+                    shadowOpacity: sel ? 0.22 : 0.04,
                     shadowRadius: 8,
-                    elevation: selected ? 4 : 1,
+                    elevation: sel ? 4 : 1,
                   }}
                 >
                   {isPaid ? (
                     <CreditCard
                       size={22}
-                      color={selected ? "#fff" : C.muted}
+                      color={sel ? "#fff" : "#94A3B8"}
                       strokeWidth={2}
                     />
                   ) : (
                     <Ban
                       size={22}
-                      color={selected ? "#fff" : C.muted}
+                      color={sel ? "#fff" : "#94A3B8"}
                       strokeWidth={2}
                     />
                   )}
@@ -1178,7 +1033,7 @@ function AddStudentForm() {
                     style={{
                       fontSize: 14,
                       fontWeight: "700",
-                      color: selected ? "#fff" : C.textSecondary,
+                      color: sel ? "#fff" : "#64748B",
                       textTransform: "capitalize",
                     }}
                   >
@@ -1191,11 +1046,10 @@ function AddStudentForm() {
         </View>
       </MotiView>
 
-      {/* button */}
       <MotiView
         from={{ opacity: 0, translateY: 14 }}
         animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: "timing", duration: 360, delay: 260 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 260 }}
       >
         <SaveButton
           onPress={handleSave}
@@ -1204,10 +1058,11 @@ function AddStudentForm() {
           saved={saved}
           idleLabel="Add Student"
           savedLabel="Student Added!"
+          accent="green"
           icon={
             <UserPlus
               size={18}
-              color={canSave ? "#fff" : C.disabledText}
+              color={canSave ? "#fff" : "#CBD5E1"}
               strokeWidth={2.5}
             />
           }
@@ -1217,58 +1072,28 @@ function AddStudentForm() {
   );
 }
 
-// ── Screen ──────────────────────────────────────────────────
+// ── Screen ─────────────────────────────────────────────────
 type Tab = "subject" | "topic" | "student";
 
-const TABS: {
-  id: Tab;
-  label: string;
-  icon: any;
-  accent: string;
-  faint: string;
-}[] = [
-  {
-    id: "subject",
-    label: "Subject",
-    icon: BookOpen,
-    accent: C.green,
-    faint: C.greenFaint,
-  },
-  {
-    id: "topic",
-    label: "Topic",
-    icon: BookMarked,
-    accent: C.violet,
-    faint: C.violetFaint,
-  },
-  {
-    id: "student",
-    label: "Student",
-    icon: UserPlus,
-    accent: C.green,
-    faint: C.greenFaint,
-  },
+const TABS: { id: Tab; label: string; icon: any; accent: Accent }[] = [
+  { id: "subject", label: "Subject", icon: BookOpen, accent: "green" },
+  { id: "topic", label: "Topic", icon: BookMarked, accent: "violet" },
+  { id: "student", label: "Student", icon: UserPlus, accent: "green" },
 ];
 
 export default function AddClass() {
   const [activeTab, setActiveTab] = useState<Tab>("subject");
-
-  const activeTabConfig = TABS.find((t) => t.id === activeTab)!;
+  const activeConfig = TABS.find((t) => t.id === activeTab)!;
+  const a = ACCENT[activeConfig.accent];
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+    <SafeAreaView className="flex-1 bg-[#F7F8FC]">
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View
-          style={{
-            paddingHorizontal: 22,
-            paddingTop: 28,
-            paddingBottom: 48,
-          }}
-        >
-          {/* ── header ── */}
+        <View className="px-5 pt-7 pb-12">
+          {/* Header */}
           <MotiView
             from={{ opacity: 0, translateY: -14 }}
             animate={{ opacity: 1, translateY: 0 }}
@@ -1281,11 +1106,7 @@ export default function AddClass() {
             }}
           >
             <MotiView
-              animate={{
-                backgroundColor: activeTabConfig.faint,
-                borderColor:
-                  activeTab === "topic" ? C.violetBorder : C.greenBorder,
-              }}
+              animate={{ backgroundColor: a.faint, borderColor: a.border }}
               transition={{ type: "timing", duration: 300 }}
               style={{
                 width: 44,
@@ -1296,44 +1117,31 @@ export default function AddClass() {
                 justifyContent: "center",
               }}
             >
-              <GraduationCap
-                size={22}
-                color={activeTabConfig.accent}
-                strokeWidth={2}
-              />
+              <GraduationCap size={22} color={a.ring} strokeWidth={2} />
             </MotiView>
             <View>
-              <Text
-                style={{
-                  fontSize: 22,
-                  fontWeight: "800",
-                  color: C.textPrimary,
-                  letterSpacing: -0.4,
-                }}
-              >
+              <Text className="text-[22px] font-extrabold text-slate-900 tracking-tight">
                 Add New
               </Text>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: C.muted,
-                  fontWeight: "500",
-                  marginTop: 2,
-                }}
-              >
+              <Text className="text-[13px] text-slate-400 font-medium mt-0.5">
                 Subject, topic, or student
               </Text>
             </View>
           </MotiView>
 
-          {/* ── 3-tab switcher ── */}
+          {/* Tab switcher */}
           <MotiView
             from={{ opacity: 0, translateY: 10 }}
             animate={{ opacity: 1, translateY: 0 }}
-            transition={{ type: "timing", duration: 380, delay: 40 }}
+            transition={{
+              type: "spring",
+              damping: 20,
+              stiffness: 200,
+              delay: 40,
+            }}
             style={{
               flexDirection: "row",
-              backgroundColor: C.disabledBg,
+              backgroundColor: "#F1F5F9",
               borderRadius: 16,
               padding: 4,
               marginBottom: 28,
@@ -1342,32 +1150,32 @@ export default function AddClass() {
           >
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
+              const tabA = ACCENT[tab.accent];
               const TabIcon = tab.icon;
-
               return (
                 <Pressable
                   key={tab.id}
                   onPress={() => {
-                    if (tab.id === activeTab) return;
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setActiveTab(tab.id);
+                    if (tab.id !== activeTab) {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setActiveTab(tab.id);
+                    }
                   }}
                   style={{ flex: 1 }}
                 >
                   <MotiView
                     animate={{
-                      backgroundColor: active ? tab.accent : C.card,
+                      backgroundColor: active ? tabA.btnBg : "#fff",
                       scale: active ? 1 : 0.97,
                     }}
                     transition={{ type: "spring", damping: 20, stiffness: 260 }}
                     style={{
-                      flexDirection: "column",
                       alignItems: "center",
                       justifyContent: "center",
                       gap: 4,
                       paddingVertical: 10,
                       borderRadius: 12,
-                      shadowColor: active ? tab.accent : "#000",
+                      shadowColor: active ? tabA.btnBg : "#000",
                       shadowOffset: { width: 0, height: active ? 3 : 1 },
                       shadowOpacity: active ? 0.2 : 0.04,
                       shadowRadius: active ? 6 : 2,
@@ -1376,14 +1184,14 @@ export default function AddClass() {
                   >
                     <TabIcon
                       size={17}
-                      color={active ? "#FFFFFF" : C.textPrimary}
+                      color={active ? "#fff" : "#0F172A"}
                       strokeWidth={active ? 2.5 : 2}
                     />
                     <Text
                       style={{
                         fontSize: 11,
                         fontWeight: active ? "700" : "600",
-                        color: active ? "#FFFFFF" : C.textPrimary,
+                        color: active ? "#fff" : "#0F172A",
                         letterSpacing: 0.2,
                       }}
                     >
@@ -1395,7 +1203,7 @@ export default function AddClass() {
             })}
           </MotiView>
 
-          {/* ── form — key forces remount + fresh animation on tab switch ── */}
+          {/* Form — key forces remount + fresh entry animation on tab switch */}
           <MotiView
             key={activeTab}
             from={{

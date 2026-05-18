@@ -1,9 +1,8 @@
 // ============================================================
 // app/(professor)/upload.tsx
-//
-// Add Lecture screen — VIDEO ONLY (no pdf/document).
-// Topic strategy: select existing OR create inline.
-// Moti skeleton loading + staggered entry animations.
+// NativeWind v4 + Moti animations + skeleton boot screen
+// VIDEO ONLY — no pdf / document content types
+// Topic: select existing OR create inline
 // ============================================================
 
 import React, { useState, useCallback } from "react";
@@ -37,7 +36,6 @@ import {
   PenLine,
   X,
 } from "lucide-react-native";
-
 import {
   useProfessorBatches,
   useProfessorBatchDetail,
@@ -49,213 +47,108 @@ import {
 import type { CreateLectureContentInput } from "../../type/professor.type";
 import { VideoUploader } from "../../components/professor/VideoUploader";
 
-// ── design tokens ──────────────────────────────────────────
-const C = {
-  bg: "#F7F8FC",
-  card: "#FFFFFF",
-  cardBorder: "#E8EAF0",
-  green: "#22C55E",
-  greenFaint: "#F0FDF4",
-  greenBorder: "#86EFAC",
-  muted: "#94A3B8",
-  mutedLight: "#E2E8F0",
-  label: "#94A3B8",
-  inputBg: "#FFFFFF",
-  inputBorder: "#E8EAF0",
-  textPrimary: "#0F172A",
-  textSecondary: "#64748B",
-  disabledBg: "#F1F5F9",
-  disabledText: "#CBD5E1",
-  red: "#EF4444",
-  amber: "#F59E0B",
-  amberFaint: "#FFFBEB",
-  amberBorder: "#FDE68A",
-  shimmer: "#EEF0F5",
-  shimmerHighlight: "#F8F9FC",
-};
-
-// ── local types ────────────────────────────────────────────
-interface ContentItem {
-  id: string;
-  url: string;
-}
-
-type TopicMode = "existing" | "new" | null;
-
 // ── Skeleton pulse ─────────────────────────────────────────
-function SkeletonBox({
-  width,
-  height,
-  borderRadius = 10,
+function Pulse({
   delay = 0,
+  h = 16,
+  r = 10,
+  style: s,
 }: {
-  width: number | string;
-  height: number;
-  borderRadius?: number;
   delay?: number;
+  h?: number;
+  r?: number;
+  style?: any;
 }) {
   return (
     <MotiView
-      from={{ opacity: 0.4 }}
-      animate={{ opacity: 1 }}
-      transition={{
-        type: "spring",
-        damping: 15,
-        stiffness: 100,
-        loop: true,
-        delay,
-      }}
-      style={{
-        width: width as any,
-        height,
-        borderRadius,
-        backgroundColor: C.shimmer,
-      }}
+      from={{ opacity: 0.3 }}
+      animate={{ opacity: 0.9 }}
+      transition={{ type: "timing", duration: 850, loop: true, delay }}
+      style={[{ height: h, borderRadius: r, backgroundColor: "#E2E8F0" }, s]}
     />
   );
 }
 
-// ── Skeleton for location card ─────────────────────────────
-function LocationSkeleton() {
+// ── Boot skeleton ──────────────────────────────────────────
+function BootSkeleton() {
   return (
-    <MotiView
-      from={{ opacity: 0, translateY: 12 }}
-      animate={{ opacity: 1, translateY: 0 }}
-      transition={{ type: "spring", damping: 20, stiffness: 200, delay: 60 }}
-      style={{
-        backgroundColor: C.card,
-        borderRadius: 18,
-        borderWidth: 1.5,
-        borderColor: C.cardBorder,
-        padding: 16,
-        gap: 12,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-        elevation: 2,
-      }}
-    >
-      <SkeletonBox width={80} height={11} borderRadius={6} delay={0} />
-      <SkeletonBox width="100%" height={52} borderRadius={14} delay={80} />
-      <SkeletonBox width="100%" height={52} borderRadius={14} delay={160} />
-      <SkeletonBox width="100%" height={52} borderRadius={14} delay={240} />
-    </MotiView>
+    <SafeAreaView className="flex-1 bg-[#F7F8FC]">
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 22,
+          paddingTop: 28,
+          gap: 22,
+        }}
+      >
+        {/* header */}
+        <View className="flex-row items-center gap-3">
+          <Pulse h={44} r={14} delay={0} style={{ width: 44 }} />
+          <View style={{ gap: 6 }}>
+            <Pulse h={20} r={8} delay={60} style={{ width: 130 }} />
+            <Pulse h={13} r={6} delay={120} style={{ width: 200 }} />
+          </View>
+        </View>
+        {/* location card */}
+        <View
+          className="bg-white rounded-[18px] border border-slate-100 p-4"
+          style={{ gap: 10 }}
+        >
+          <Pulse h={11} r={6} delay={80} style={{ width: 70 }} />
+          <Pulse h={52} r={14} delay={140} />
+          <Pulse h={52} r={14} delay={200} />
+          <Pulse h={52} r={14} delay={260} />
+        </View>
+        {/* detail card */}
+        <View
+          className="bg-white rounded-[18px] border border-slate-100 p-4"
+          style={{ gap: 14 }}
+        >
+          <Pulse h={11} r={6} delay={180} style={{ width: 100 }} />
+          <Pulse h={52} r={14} delay={220} />
+          <Pulse h={88} r={14} delay={280} />
+          <Pulse h={52} r={14} delay={340} />
+        </View>
+        {/* CTA */}
+        <Pulse h={56} r={16} delay={400} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-// ── Skeleton for lecture details card ──────────────────────
-function DetailSkeleton() {
-  return (
-    <MotiView
-      from={{ opacity: 0, translateY: 12 }}
-      animate={{ opacity: 1, translateY: 0 }}
-      transition={{ type: "spring", damping: 20, stiffness: 200, delay: 120 }}
-      style={{
-        backgroundColor: C.card,
-        borderRadius: 18,
-        borderWidth: 1.5,
-        borderColor: C.cardBorder,
-        padding: 16,
-        gap: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-        elevation: 2,
-      }}
-    >
-      <SkeletonBox width={100} height={11} borderRadius={6} delay={0} />
-      <View className="gap-[8px]">
-        <SkeletonBox width={50} height={11} borderRadius={6} delay={80} />
-        <SkeletonBox width="100%" height={52} borderRadius={14} delay={80} />
-      </View>
-      <View className="gap-[8px]">
-        <SkeletonBox width={80} height={11} borderRadius={6} delay={160} />
-        <SkeletonBox width="100%" height={90} borderRadius={14} delay={160} />
-      </View>
-      <SkeletonBox width="100%" height={52} borderRadius={14} delay={240} />
-    </MotiView>
-  );
-}
-
-// ── shared sub-components ──────────────────────────────────
-function FieldLabel({ text }: { text: string }) {
-  return (
-    <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.2px] text-[#94A3B8]">
-      {text}
-    </Text>
-  );
-}
-
-function StyledInput({
-  value,
-  onChangeText,
-  placeholder,
-  multiline,
-  autoCapitalize,
-}: {
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder: string;
-  multiline?: boolean;
-  autoCapitalize?: "none" | "sentences" | "words";
-}) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <MotiView
-      animate={{ borderColor: focused ? C.green : C.inputBorder }}
-      transition={{ type: "spring", damping: 20, stiffness: 200 }}
-      style={{ borderRadius: 14, borderWidth: 1.5, overflow: "hidden" }}
-    >
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder={placeholder}
-        placeholderTextColor={C.muted}
-        multiline={multiline}
-        autoCapitalize={autoCapitalize ?? "sentences"}
-        autoCorrect={false}
-        textAlignVertical={multiline ? "top" : "center"}
-        className={`bg-white px-[14px] text-[14px] font-medium text-[#0F172A] ${
-          multiline ? "h-[90px] py-[12px]" : "h-[52px] py-0"
-        }`}
-      />
-    </MotiView>
-  );
-}
-
+// ── Picker button ──────────────────────────────────────────
 function PickerButton({
   icon: Icon,
   label,
   value,
   disabled,
   onPress,
+  accent = "green",
 }: {
   icon: any;
   label: string;
   value: string | null;
   disabled?: boolean;
   onPress: () => void;
+  accent?: "green" | "violet";
 }) {
-  const isSelected = !!value;
-  const borderColor = isSelected ? C.greenBorder : C.cardBorder;
-  const iconColor = isSelected ? C.green : C.muted;
-
+  const borderColor = value
+    ? accent === "violet"
+      ? "#DDD6FE"
+      : "#86EFAC"
+    : "#E8EAF0";
+  const iconColor = value
+    ? accent === "violet"
+      ? "#8B5CF6"
+      : "#22C55E"
+    : "#94A3B8";
   return (
-    <Pressable
-      onPress={disabled ? undefined : onPress}
-      disabled={disabled}
-      className={disabled ? "opacity-50" : "opacity-100"}
-    >
+    <Pressable onPress={disabled ? undefined : onPress} disabled={disabled}>
       <MotiView
         animate={{
           borderColor,
-          backgroundColor: disabled ? C.disabledBg : C.card,
+          backgroundColor: disabled ? "#F1F5F9" : "#fff",
         }}
-        transition={{ type: "spring", damping: 20, stiffness: 200 }}
+        transition={{ type: "timing", duration: 200 }}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -264,26 +157,35 @@ function PickerButton({
           paddingHorizontal: 14,
           paddingVertical: 14,
           gap: 10,
+          opacity: disabled ? 0.5 : 1,
         }}
       >
         <Icon size={18} color={iconColor} strokeWidth={2} />
         <Text
-          className={`flex-1 text-[14px] font-semibold ${
-            isSelected ? "text-[#0F172A]" : "text-[#94A3B8]"
-          }`}
+          style={{
+            flex: 1,
+            fontSize: 14,
+            fontWeight: "600",
+            color: value ? "#0F172A" : "#94A3B8",
+          }}
         >
           {value ?? label}
         </Text>
-        {isSelected ? (
-          <CheckCircle2 size={16} color={C.green} strokeWidth={2} />
+        {value ? (
+          <CheckCircle2
+            size={16}
+            color={accent === "violet" ? "#8B5CF6" : "#22C55E"}
+            strokeWidth={2}
+          />
         ) : (
-          <ChevronDown size={16} color={C.muted} strokeWidth={2} />
+          <ChevronDown size={16} color="#94A3B8" strokeWidth={2} />
         )}
       </MotiView>
     </Pressable>
   );
 }
 
+// ── Dropdown list ──────────────────────────────────────────
 function DropdownList<T extends { id: string; name: string }>({
   items,
   visible,
@@ -302,13 +204,12 @@ function DropdownList<T extends { id: string; name: string }>({
     <MotiView
       from={{ opacity: 0, translateY: -8, scaleY: 0.92 }}
       animate={{ opacity: 1, translateY: 0, scaleY: 1 }}
-      exit={{ opacity: 0, translateY: -8, scaleY: 0.92 }}
-      transition={{ type: "spring", damping: 20, stiffness: 260 }}
+      transition={{ type: "spring", damping: 22, stiffness: 260 }}
       style={{
-        backgroundColor: C.card,
+        backgroundColor: "#fff",
         borderRadius: 14,
         borderWidth: 1.5,
-        borderColor: C.cardBorder,
+        borderColor: "#E8EAF0",
         marginTop: 6,
         overflow: "hidden",
         shadowColor: "#000",
@@ -316,22 +217,19 @@ function DropdownList<T extends { id: string; name: string }>({
         shadowOpacity: 0.08,
         shadowRadius: 12,
         elevation: 4,
-        transformOrigin: "top",
       }}
     >
       {loading ? (
-        <View className="gap-[10px] p-[18px]">
-          <SkeletonBox width="60%" height={14} borderRadius={7} delay={0} />
-          <SkeletonBox width="80%" height={14} borderRadius={7} delay={100} />
-          <SkeletonBox width="50%" height={14} borderRadius={7} delay={200} />
+        <View className="p-4" style={{ gap: 10 }}>
+          <Pulse h={14} r={7} delay={0} style={{ width: "60%" }} />
+          <Pulse h={14} r={7} delay={100} style={{ width: "80%" }} />
+          <Pulse h={14} r={7} delay={200} style={{ width: "50%" }} />
         </View>
       ) : (
         <>
           {items.length === 0 && !footer && (
-            <View className="p-[18px]">
-              <Text className="text-center text-[14px] text-[#94A3B8]">
-                None found
-              </Text>
+            <View className="p-4 items-center">
+              <Text className="text-slate-400 text-[14px]">None found</Text>
             </View>
           )}
           {items.map((item, index) => (
@@ -346,23 +244,22 @@ function DropdownList<T extends { id: string; name: string }>({
                 from={{ opacity: 0, translateX: -6 }}
                 animate={{ opacity: 1, translateX: 0 }}
                 transition={{
-                  type: "spring",
-                  damping: 20,
-                  stiffness: 200,
+                  type: "timing",
+                  duration: 200,
                   delay: index * 40,
                 }}
                 style={{
                   paddingHorizontal: 16,
                   paddingVertical: 14,
                   borderBottomWidth: index < items.length - 1 || footer ? 1 : 0,
-                  borderBottomColor: C.cardBorder,
+                  borderBottomColor: "#E8EAF0",
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 10,
                 }}
               >
-                <ChevronRight size={14} color={C.muted} strokeWidth={2} />
-                <Text className="text-[14px] font-semibold text-[#0F172A]">
+                <ChevronRight size={14} color="#94A3B8" strokeWidth={2} />
+                <Text className="text-[14px] font-semibold text-slate-900">
                   {item.name}
                 </Text>
               </MotiView>
@@ -375,7 +272,9 @@ function DropdownList<T extends { id: string; name: string }>({
   );
 }
 
-// ── Topic picker ────────────────────────────────────────────
+// ── Topic picker ───────────────────────────────────────────
+type TopicMode = "existing" | "new" | null;
+
 function TopicPicker({
   subjectId,
   subjectDetailLoading,
@@ -399,7 +298,7 @@ function TopicPicker({
   selectedTopicName: string | null;
   newTopicName: string;
   topicOpen: boolean;
-  onSelectExisting: (topic: { id: string; name: string }) => void;
+  onSelectExisting: (t: { id: string; name: string }) => void;
   onStartNew: () => void;
   onCancelNew: () => void;
   onNewTopicNameChange: (v: string) => void;
@@ -413,13 +312,14 @@ function TopicPicker({
       : selectedTopicName;
 
   return (
-    <View className="gap-[6px]">
+    <View style={{ gap: 6 }}>
       <PickerButton
         icon={BookMarked}
         label="Select or Create Topic"
         value={displayValue}
         disabled={!subjectId}
         onPress={onToggleOpen}
+        accent={topicMode === "new" ? "violet" : "green"}
       />
 
       <AnimatePresence>
@@ -428,12 +328,12 @@ function TopicPicker({
             from={{ opacity: 0, translateY: -8, scaleY: 0.92 }}
             animate={{ opacity: 1, translateY: 0, scaleY: 1 }}
             exit={{ opacity: 0, translateY: -8, scaleY: 0.92 }}
-            transition={{ type: "spring", damping: 20, stiffness: 260 }}
+            transition={{ type: "spring", damping: 22, stiffness: 260 }}
             style={{
-              backgroundColor: C.card,
+              backgroundColor: "#fff",
               borderRadius: 14,
               borderWidth: 1.5,
-              borderColor: C.cardBorder,
+              borderColor: "#E8EAF0",
               overflow: "hidden",
               shadowColor: "#000",
               shadowOffset: { width: 0, height: 4 },
@@ -443,25 +343,10 @@ function TopicPicker({
             }}
           >
             {subjectDetailLoading ? (
-              <View className="gap-[10px] p-[16px]">
-                <SkeletonBox
-                  width="55%"
-                  height={14}
-                  borderRadius={7}
-                  delay={0}
-                />
-                <SkeletonBox
-                  width="75%"
-                  height={14}
-                  borderRadius={7}
-                  delay={100}
-                />
-                <SkeletonBox
-                  width="40%"
-                  height={14}
-                  borderRadius={7}
-                  delay={200}
-                />
+              <View className="p-4" style={{ gap: 10 }}>
+                <Pulse h={14} r={7} delay={0} style={{ width: "55%" }} />
+                <Pulse h={14} r={7} delay={100} style={{ width: "75%" }} />
+                <Pulse h={14} r={7} delay={200} style={{ width: "40%" }} />
               </View>
             ) : (
               <>
@@ -477,42 +362,46 @@ function TopicPicker({
                       from={{ opacity: 0, translateX: -6 }}
                       animate={{ opacity: 1, translateX: 0 }}
                       transition={{
-                        type: "spring",
-                        damping: 20,
-                        stiffness: 200,
+                        type: "timing",
+                        duration: 200,
                         delay: index * 45,
                       }}
                       style={{
                         paddingHorizontal: 16,
                         paddingVertical: 14,
                         borderBottomWidth: 1,
-                        borderBottomColor: C.cardBorder,
+                        borderBottomColor: "#E8EAF0",
                         flexDirection: "row",
                         alignItems: "center",
                         gap: 10,
                         backgroundColor:
                           selectedTopicId === topic.id &&
                           topicMode === "existing"
-                            ? C.greenFaint
-                            : C.card,
+                            ? "#F0FDF4"
+                            : "#fff",
                       }}
                     >
                       <BookMarked
                         size={14}
-                        color={selectedTopicId === topic.id ? C.green : C.muted}
+                        color={
+                          selectedTopicId === topic.id ? "#22C55E" : "#94A3B8"
+                        }
                         strokeWidth={2}
                       />
-                      <View className="flex-1">
+                      <View style={{ flex: 1 }}>
                         <Text
-                          className={`text-[14px] font-semibold ${
-                            selectedTopicId === topic.id
-                              ? "text-[#22C55E]"
-                              : "text-[#0F172A]"
-                          }`}
+                          style={{
+                            fontSize: 14,
+                            fontWeight: "600",
+                            color:
+                              selectedTopicId === topic.id
+                                ? "#22C55E"
+                                : "#0F172A",
+                          }}
                         >
                           {topic.name}
                         </Text>
-                        <Text className="mt-[2px] text-[11px] text-[#94A3B8]">
+                        <Text className="text-[11px] text-slate-400 mt-0.5">
                           {topic._count.lectures} lecture
                           {topic._count.lectures !== 1 ? "s" : ""}
                         </Text>
@@ -521,15 +410,13 @@ function TopicPicker({
                         topicMode === "existing" && (
                           <CheckCircle2
                             size={16}
-                            color={C.green}
+                            color="#22C55E"
                             strokeWidth={2}
                           />
                         )}
                     </MotiView>
                   </Pressable>
                 ))}
-
-                {/* + Create New Topic row */}
                 <Pressable
                   onPress={() => {
                     Haptics.selectionAsync();
@@ -538,10 +425,9 @@ function TopicPicker({
                 >
                   <MotiView
                     animate={{
-                      backgroundColor:
-                        topicMode === "new" ? C.greenFaint : C.card,
+                      backgroundColor: topicMode === "new" ? "#F5F3FF" : "#fff",
                     }}
-                    transition={{ type: "spring", damping: 20, stiffness: 200 }}
+                    transition={{ type: "timing", duration: 160 }}
                     style={{
                       paddingHorizontal: 16,
                       paddingVertical: 14,
@@ -550,8 +436,8 @@ function TopicPicker({
                       gap: 10,
                     }}
                   >
-                    <Plus size={15} color={C.green} strokeWidth={2.5} />
-                    <Text className="text-[14px] font-bold text-[#22C55E]">
+                    <Plus size={15} color="#8B5CF6" strokeWidth={2.5} />
+                    <Text className="text-[14px] font-bold text-violet-600">
                       Create New Topic
                     </Text>
                   </MotiView>
@@ -571,45 +457,50 @@ function TopicPicker({
             exit={{ opacity: 0, translateY: -6, scaleY: 0.94 }}
             transition={{ type: "spring", damping: 22, stiffness: 240 }}
             style={{
-              backgroundColor: C.greenFaint,
+              backgroundColor: "#F5F3FF",
               borderRadius: 14,
               borderWidth: 1.5,
-              borderColor: C.greenBorder,
+              borderColor: "#DDD6FE",
               padding: 14,
               gap: 10,
             }}
           >
             <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-[6px]">
-                <PenLine size={14} color={C.green} strokeWidth={2} />
-                <Text className="text-[12px] font-bold uppercase tracking-[0.8px] text-[#22C55E]">
+              <View className="flex-row items-center gap-1.5">
+                <PenLine size={14} color="#8B5CF6" strokeWidth={2} />
+                <Text className="text-[12px] font-bold text-violet-600 uppercase tracking-wider">
                   New Topic Name
                 </Text>
               </View>
               <Pressable onPress={onCancelNew} hitSlop={8}>
-                <X size={16} color={C.muted} strokeWidth={2} />
+                <X size={16} color="#94A3B8" strokeWidth={2} />
               </Pressable>
             </View>
-
             <MotiView
               animate={{
-                borderColor: newTopicName.trim() ? C.green : C.greenBorder,
+                borderColor: newTopicName.trim() ? "#8B5CF6" : "#DDD6FE",
               }}
-              transition={{ type: "spring", damping: 20, stiffness: 200 }}
+              transition={{ type: "timing", duration: 180 }}
               style={{ borderRadius: 12, borderWidth: 1.5, overflow: "hidden" }}
             >
               <TextInput
                 value={newTopicName}
                 onChangeText={onNewTopicNameChange}
                 placeholder="e.g. Upper Limb Anatomy"
-                placeholderTextColor={C.muted}
+                placeholderTextColor="#CBD5E1"
                 autoFocus
-                className="h-[48px] bg-white px-[14px] text-[14px] font-semibold text-[#0F172A]"
+                style={{
+                  backgroundColor: "#fff",
+                  paddingHorizontal: 14,
+                  height: 48,
+                  fontSize: 14,
+                  fontWeight: "600",
+                  color: "#0F172A",
+                }}
               />
             </MotiView>
-
-            <Text className="text-[11px] font-medium text-[#22C55E]">
-              Topic will be created automatically when you publish the lecture.
+            <Text className="text-[11px] text-violet-500 font-medium">
+              Topic will be created automatically when you publish.
             </Text>
           </MotiView>
         )}
@@ -618,14 +509,19 @@ function TopicPicker({
   );
 }
 
-// ── Video content item row (video only) ────────────────────
+// ── Video content row (video only) ─────────────────────────
+interface VideoItem {
+  id: string;
+  url: string;
+}
+
 function VideoContentRow({
   item,
   index,
   onChange,
   onRemove,
 }: {
-  item: ContentItem;
+  item: VideoItem;
   index: number;
   onChange: (id: string, url: string) => void;
   onRemove: (id: string) => void;
@@ -634,7 +530,6 @@ function VideoContentRow({
     <MotiView
       from={{ opacity: 0, translateX: -14, scaleX: 0.97 }}
       animate={{ opacity: 1, translateX: 0, scaleX: 1 }}
-      exit={{ opacity: 0, translateX: -14, scaleX: 0.97 }}
       transition={{
         type: "spring",
         damping: 20,
@@ -642,10 +537,10 @@ function VideoContentRow({
         delay: index * 60,
       }}
       style={{
-        backgroundColor: C.card,
+        backgroundColor: "#fff",
         borderRadius: 16,
         borderWidth: 1.5,
-        borderColor: item.url ? C.greenBorder : C.cardBorder,
+        borderColor: item.url ? "#86EFAC" : "#E8EAF0",
         padding: 14,
         gap: 12,
         shadowColor: "#000",
@@ -653,16 +548,16 @@ function VideoContentRow({
         shadowOpacity: 0.04,
         shadowRadius: 6,
         elevation: 1,
+        marginBottom: 12,
       }}
     >
-      {/* header */}
       <View className="flex-row items-center justify-between">
-        <View className="flex-row items-center gap-[8px]">
-          <View className="h-[28px] w-[28px] items-center justify-center rounded-[8px] border border-[#86EFAC] bg-[#F0FDF4]">
-            <FileVideo size={13} color={C.green} strokeWidth={2} />
+        <View className="flex-row items-center gap-2">
+          <View className="w-7 h-7 rounded-lg bg-green-50 border border-green-200 items-center justify-center">
+            <FileVideo size={13} color="#22C55E" strokeWidth={2} />
           </View>
-          <Text className="text-[11px] font-bold tracking-[0.8px] text-[#94A3B8]">
-            VIDEO {index + 1}
+          <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+            Video {index + 1}
           </Text>
         </View>
         <Pressable
@@ -672,11 +567,9 @@ function VideoContentRow({
           }}
           hitSlop={8}
         >
-          <Trash2 size={16} color={C.red} strokeWidth={2} />
+          <Trash2 size={16} color="#EF4444" strokeWidth={2} />
         </Pressable>
       </View>
-
-      {/* VideoUploader — the only content type */}
       <VideoUploader
         onUploadComplete={(cdnUrl) => onChange(item.id, cdnUrl)}
         onError={(msg) => Alert.alert("Upload Failed", msg)}
@@ -685,153 +578,118 @@ function VideoContentRow({
   );
 }
 
-// ── main screen ────────────────────────────────────────────
+// ── Main screen ────────────────────────────────────────────
 export default function AddLecture() {
   const router = useRouter();
 
-  // ── picker state ───────────────────────────────────────
-  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
-  const [selectedBatchName, setSelectedBatchName] = useState<string | null>(
-    null,
-  );
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(
-    null,
-  );
-  const [selectedSubjectName, setSelectedSubjectName] = useState<string | null>(
-    null,
-  );
+  const [selectedBatchId, setBatchId] = useState<string | null>(null);
+  const [selectedBatchName, setBatchName] = useState<string | null>(null);
+  const [selectedSubjectId, setSubjectId] = useState<string | null>(null);
+  const [selectedSubjectName, setSubjectName] = useState<string | null>(null);
 
   const [topicMode, setTopicMode] = useState<TopicMode>(null);
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-  const [selectedTopicName, setSelectedTopicName] = useState<string | null>(
-    null,
-  );
+  const [selectedTopicId, setTopicId] = useState<string | null>(null);
+  const [selectedTopicName, setTopicName] = useState<string | null>(null);
   const [newTopicName, setNewTopicName] = useState("");
   const [topicOpen, setTopicOpen] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
   const [subjectOpen, setSubjectOpen] = useState(false);
 
-  // ── lecture form ───────────────────────────────────────
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [isFree, setIsFree] = useState(false);
-  const [contents, setContents] = useState<ContentItem[]>([]);
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [titleFocused, setTitleF] = useState(false);
+  const [descFocused, setDescF] = useState(false);
 
-  // ── page ready ─────────────────────────────────────────
   const [pageReady, setPageReady] = useState(false);
   React.useEffect(() => {
     const t = setTimeout(() => setPageReady(true), 120);
     return () => clearTimeout(t);
   }, []);
 
-  // ── queries ────────────────────────────────────────────
   const { data: batches, isLoading: batchesLoading } = useProfessorBatches();
   const { data: batchDetail, isLoading: batchDetailLoading } =
     useProfessorBatchDetail(selectedBatchId ?? "");
   const { data: subjectDetail, isLoading: subjectDetailLoading } =
     useProfessorSubjectDetail(selectedSubjectId ?? "");
 
-  // ── mutations ──────────────────────────────────────────
   const createTopic = useCreateTopic();
   const createLecture = useCreateLecture();
   const createContent = useCreateLectureContent();
 
-  // ── content helpers ────────────────────────────────────
-  const addVideoItem = useCallback(() => {
+  const addVideo = useCallback(() => {
     Haptics.selectionAsync();
-    setContents((prev) => [...prev, { id: Date.now().toString(), url: "" }]);
+    setVideos((p) => [...p, { id: Date.now().toString(), url: "" }]);
   }, []);
 
-  const updateVideoUrl = useCallback((id: string, url: string) => {
-    setContents((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, url } : item)),
-    );
+  const updateVideo = useCallback((id: string, url: string) => {
+    setVideos((p) => p.map((v) => (v.id === id ? { ...v, url } : v)));
   }, []);
 
-  const removeVideoItem = useCallback((id: string) => {
-    setContents((prev) => prev.filter((item) => item.id !== id));
+  const removeVideo = useCallback((id: string) => {
+    setVideos((p) => p.filter((v) => v.id !== id));
   }, []);
 
-  // ── picker handlers ────────────────────────────────────
-  const handleSelectBatch = (batch: { id: string; name: string }) => {
-    setSelectedBatchId(batch.id);
-    setSelectedBatchName(batch.name);
-    setSelectedSubjectId(null);
-    setSelectedSubjectName(null);
+  const handleSelectBatch = (b: { id: string; name: string }) => {
+    setBatchId(b.id);
+    setBatchName(b.name);
+    setSubjectId(null);
+    setSubjectName(null);
     setTopicMode(null);
-    setSelectedTopicId(null);
-    setSelectedTopicName(null);
+    setTopicId(null);
+    setTopicName(null);
     setNewTopicName("");
     setBatchOpen(false);
   };
 
-  const handleSelectSubject = (subject: { id: string; name: string }) => {
-    setSelectedSubjectId(subject.id);
-    setSelectedSubjectName(subject.name);
+  const handleSelectSubject = (s: { id: string; name: string }) => {
+    setSubjectId(s.id);
+    setSubjectName(s.name);
     setTopicMode(null);
-    setSelectedTopicId(null);
-    setSelectedTopicName(null);
+    setTopicId(null);
+    setTopicName(null);
     setNewTopicName("");
     setSubjectOpen(false);
   };
 
-  const handleSelectExistingTopic = (topic: { id: string; name: string }) => {
-    setTopicMode("existing");
-    setSelectedTopicId(topic.id);
-    setSelectedTopicName(topic.name);
-    setNewTopicName("");
-    setTopicOpen(false);
-  };
+  const subjectList = batchDetail?.subjects ?? [];
+  const topicList = subjectDetail?.topics ?? [];
 
-  const handleStartNewTopic = () => {
-    setTopicMode("new");
-    setSelectedTopicId(null);
-    setSelectedTopicName(null);
-    setTopicOpen(false);
-  };
-
-  const handleCancelNewTopic = () => {
-    setTopicMode(null);
-    setNewTopicName("");
-  };
-
-  // ── derived state ──────────────────────────────────────
   const topicReady =
     (topicMode === "existing" && !!selectedTopicId) ||
     (topicMode === "new" && newTopicName.trim().length > 0);
-
-  const videosPending = contents.some((c) => !c.url);
-
+  const videosPending = videos.some((v) => !v.url);
   const canSubmit =
     topicReady &&
     title.trim().length > 0 &&
     !videosPending &&
     !createLecture.isPending &&
     !createTopic.isPending;
-
   const isSubmitting =
     createTopic.isPending || createLecture.isPending || createContent.isPending;
 
-  const subjectList = batchDetail?.subjects ?? [];
-  const topicList = subjectDetail?.topics ?? [];
+  const submitLabel = () => {
+    if (!selectedSubjectId) return "Select a subject first";
+    if (!topicReady) return "Select or create a topic";
+    if (!title.trim()) return "Enter a lecture title";
+    if (videosPending) return "Waiting for uploads...";
+    if (topicMode === "new") return "Create topic & publish";
+    return "Publish Lecture";
+  };
 
-  // ── submit ─────────────────────────────────────────────
   const handleSubmit = async () => {
     if (!canSubmit) return;
-
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
     try {
       let finalTopicId = selectedTopicId!;
-
       if (topicMode === "new") {
-        const newTopic = await createTopic.mutateAsync({
+        const t = await createTopic.mutateAsync({
           subjectId: selectedSubjectId!,
           input: { name: newTopicName.trim() },
         });
-        finalTopicId = newTopic.id;
+        finalTopicId = t.id;
       }
-
       const lecture = await createLecture.mutateAsync({
         topicId: finalTopicId,
         input: {
@@ -840,33 +698,23 @@ export default function AddLecture() {
           isFree,
         },
       });
-
-      for (const item of contents) {
-        if (!item.url.trim()) continue;
+      for (const v of videos) {
+        if (!v.url.trim()) continue;
         const payload: CreateLectureContentInput = {
           type: "video",
-          url: item.url.trim(),
+          url: v.url.trim(),
         };
         await createContent.mutateAsync({
           lectureId: lecture.id,
           input: payload,
         });
       }
-
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-
       const topicLabel =
         topicMode === "new" ? newTopicName.trim() : selectedTopicName;
-
       Alert.alert(
         "Lecture Published",
-        `"${title.trim()}" added to ${topicLabel}${
-          topicMode === "new" ? " (new topic created)" : ""
-        }${
-          contents.length > 0
-            ? ` with ${contents.length} video${contents.length > 1 ? "s" : ""}`
-            : ""
-        }.`,
+        `"${title.trim()}" added to ${topicLabel}${topicMode === "new" ? " (new topic created)" : ""}${videos.length > 0 ? ` with ${videos.length} video${videos.length > 1 ? "s" : ""}` : ""}.`,
         [
           {
             text: "Add Another",
@@ -874,7 +722,7 @@ export default function AddLecture() {
               setTitle("");
               setDescription("");
               setIsFree(false);
-              setContents([]);
+              setVideos([]);
               if (topicMode === "new") {
                 setTopicMode(null);
                 setNewTopicName("");
@@ -893,47 +741,7 @@ export default function AddLecture() {
     }
   };
 
-  const submitLabel = () => {
-    if (!selectedSubjectId) return "Select a subject first";
-    if (!topicReady) return "Select or create a topic";
-    if (!title.trim()) return "Enter a lecture title";
-    if (videosPending) return "Waiting for uploads...";
-    if (topicMode === "new") return "Create topic & publish";
-    return "Publish Lecture";
-  };
-
-  // ── render skeleton while page boots ──────────────────
-  if (!pageReady) {
-    return (
-      <SafeAreaView className="flex-1 bg-[#F7F8FC]">
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerClassName="gap-[22px] px-[22px] pb-[60px] pt-[28px]"
-        >
-          {/* header skeleton */}
-          <View className="flex-row items-center gap-[12px]">
-            <SkeletonBox width={44} height={44} borderRadius={14} delay={0} />
-            <View className="gap-[6px]">
-              <SkeletonBox
-                width={130}
-                height={20}
-                borderRadius={8}
-                delay={60}
-              />
-              <SkeletonBox
-                width={200}
-                height={13}
-                borderRadius={6}
-                delay={120}
-              />
-            </View>
-          </View>
-          <LocationSkeleton />
-          <DetailSkeleton />
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
+  if (!pageReady) return <BootSkeleton />;
 
   return (
     <SafeAreaView className="flex-1 bg-[#F7F8FC]">
@@ -946,22 +754,22 @@ export default function AddLecture() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View className="gap-[22px] px-[22px] pb-[60px] pt-[28px]">
-            {/* ── header ── */}
+          <View className="px-5 pt-7 pb-16" style={{ gap: 22 }}>
+            {/* Header */}
             <MotiView
               from={{ opacity: 0, translateY: -12 }}
               animate={{ opacity: 1, translateY: 0 }}
               transition={{ type: "spring", damping: 20, stiffness: 200 }}
               style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
             >
-              <View className="h-[44px] w-[44px] items-center justify-center rounded-[14px] border border-[#86EFAC] bg-[#F0FDF4]">
-                <Sparkles size={22} color={C.green} strokeWidth={2} />
+              <View className="w-11 h-11 rounded-[14px] bg-green-50 border border-green-200 items-center justify-center">
+                <Sparkles size={22} color="#22C55E" strokeWidth={2} />
               </View>
               <View>
-                <Text className="text-[22px] font-extrabold tracking-[-0.4px] text-[#0F172A]">
+                <Text className="text-[22px] font-extrabold text-slate-900 tracking-tight">
                   Add Lecture
                 </Text>
-                <Text className="mt-[2px] text-[13px] font-medium text-[#94A3B8]">
+                <Text className="text-[13px] text-slate-400 font-medium mt-0.5">
                   {topicMode === "new" && newTopicName.trim()
                     ? `New topic: "${newTopicName.trim()}"`
                     : selectedTopicName
@@ -971,7 +779,7 @@ export default function AddLecture() {
               </View>
             </MotiView>
 
-            {/* ── location pickers ── */}
+            {/* Location pickers */}
             <MotiView
               from={{ opacity: 0, translateY: 14 }}
               animate={{ opacity: 1, translateY: 0 }}
@@ -982,10 +790,10 @@ export default function AddLecture() {
                 delay: 60,
               }}
               style={{
-                backgroundColor: C.card,
+                backgroundColor: "#fff",
                 borderRadius: 18,
                 borderWidth: 1.5,
-                borderColor: C.cardBorder,
+                borderColor: "#E8EAF0",
                 padding: 16,
                 gap: 10,
                 shadowColor: "#000",
@@ -995,11 +803,10 @@ export default function AddLecture() {
                 elevation: 2,
               }}
             >
-              <Text className="mb-[2px] text-[11px] font-bold uppercase tracking-[1.2px] text-[#94A3B8]">
+              <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">
                 Location
               </Text>
 
-              {/* Batch */}
               <PickerButton
                 icon={BookOpen}
                 label="Select Batch"
@@ -1017,7 +824,6 @@ export default function AddLecture() {
                 loading={batchesLoading}
               />
 
-              {/* Subject */}
               <PickerButton
                 icon={Layers}
                 label="Select Subject"
@@ -1036,7 +842,6 @@ export default function AddLecture() {
                 loading={batchDetailLoading}
               />
 
-              {/* Topic */}
               <TopicPicker
                 subjectId={selectedSubjectId}
                 subjectDetailLoading={subjectDetailLoading}
@@ -1046,9 +851,23 @@ export default function AddLecture() {
                 selectedTopicName={selectedTopicName}
                 newTopicName={newTopicName}
                 topicOpen={topicOpen}
-                onSelectExisting={handleSelectExistingTopic}
-                onStartNew={handleStartNewTopic}
-                onCancelNew={handleCancelNewTopic}
+                onSelectExisting={(t) => {
+                  setTopicMode("existing");
+                  setTopicId(t.id);
+                  setTopicName(t.name);
+                  setNewTopicName("");
+                  setTopicOpen(false);
+                }}
+                onStartNew={() => {
+                  setTopicMode("new");
+                  setTopicId(null);
+                  setTopicName(null);
+                  setTopicOpen(false);
+                }}
+                onCancelNew={() => {
+                  setTopicMode(null);
+                  setNewTopicName("");
+                }}
                 onNewTopicNameChange={setNewTopicName}
                 onToggleOpen={() => {
                   setTopicOpen((o) => !o);
@@ -1058,7 +877,7 @@ export default function AddLecture() {
               />
             </MotiView>
 
-            {/* ── lecture details ── */}
+            {/* Lecture details */}
             <MotiView
               from={{ opacity: 0, translateY: 14 }}
               animate={{ opacity: 1, translateY: 0 }}
@@ -1069,10 +888,10 @@ export default function AddLecture() {
                 delay: 120,
               }}
               style={{
-                backgroundColor: C.card,
+                backgroundColor: "#fff",
                 borderRadius: 18,
                 borderWidth: 1.5,
-                borderColor: C.cardBorder,
+                borderColor: "#E8EAF0",
                 padding: 16,
                 gap: 16,
                 shadowColor: "#000",
@@ -1082,36 +901,86 @@ export default function AddLecture() {
                 elevation: 2,
               }}
             >
-              <Text className="text-[11px] font-bold uppercase tracking-[1.2px] text-[#94A3B8]">
+              <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
                 Lecture Details
               </Text>
 
               <View>
-                <FieldLabel text="Title *" />
-                <StyledInput
-                  value={title}
-                  onChangeText={setTitle}
-                  placeholder="e.g. Muscles of the Upper Limb"
-                />
+                <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">
+                  Title *
+                </Text>
+                <MotiView
+                  animate={{
+                    borderColor: titleFocused ? "#22C55E" : "#E8EAF0",
+                  }}
+                  transition={{ type: "timing", duration: 180 }}
+                  style={{
+                    borderRadius: 14,
+                    borderWidth: 1.5,
+                    overflow: "hidden",
+                  }}
+                >
+                  <TextInput
+                    value={title}
+                    onChangeText={setTitle}
+                    onFocus={() => setTitleF(true)}
+                    onBlur={() => setTitleF(false)}
+                    placeholder="e.g. Muscles of the Upper Limb"
+                    placeholderTextColor="#CBD5E1"
+                    style={{
+                      backgroundColor: "#fff",
+                      paddingHorizontal: 14,
+                      height: 52,
+                      fontSize: 14,
+                      fontWeight: "500",
+                      color: "#0F172A",
+                    }}
+                  />
+                </MotiView>
               </View>
 
               <View>
-                <FieldLabel text="Description" />
-                <StyledInput
-                  value={description}
-                  onChangeText={setDescription}
-                  placeholder="Brief overview of this lecture..."
-                  multiline
-                />
+                <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">
+                  Description
+                </Text>
+                <MotiView
+                  animate={{ borderColor: descFocused ? "#22C55E" : "#E8EAF0" }}
+                  transition={{ type: "timing", duration: 180 }}
+                  style={{
+                    borderRadius: 14,
+                    borderWidth: 1.5,
+                    overflow: "hidden",
+                  }}
+                >
+                  <TextInput
+                    value={description}
+                    onChangeText={setDescription}
+                    onFocus={() => setDescF(true)}
+                    onBlur={() => setDescF(false)}
+                    placeholder="Brief overview of this lecture..."
+                    placeholderTextColor="#CBD5E1"
+                    multiline
+                    style={{
+                      backgroundColor: "#fff",
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                      height: 88,
+                      fontSize: 14,
+                      fontWeight: "500",
+                      color: "#0F172A",
+                      textAlignVertical: "top",
+                    }}
+                  />
+                </MotiView>
               </View>
 
               {/* Free preview toggle */}
               <MotiView
                 animate={{
-                  backgroundColor: isFree ? C.greenFaint : C.bg,
-                  borderColor: isFree ? C.greenBorder : C.cardBorder,
+                  backgroundColor: isFree ? "#F0FDF4" : "#F8FAFC",
+                  borderColor: isFree ? "#86EFAC" : "#E8EAF0",
                 }}
-                transition={{ type: "spring", damping: 20, stiffness: 200 }}
+                transition={{ type: "timing", duration: 200 }}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
@@ -1122,11 +991,11 @@ export default function AddLecture() {
                   paddingVertical: 12,
                 }}
               >
-                <View className="gap-[2px]">
-                  <Text className="text-[14px] font-bold text-[#0F172A]">
+                <View style={{ gap: 2 }}>
+                  <Text className="text-[14px] font-bold text-slate-900">
                     Free Preview
                   </Text>
-                  <Text className="text-[12px] font-medium text-[#94A3B8]">
+                  <Text className="text-[12px] text-slate-400 font-medium">
                     Visible without paid enrollment
                   </Text>
                 </View>
@@ -1136,13 +1005,13 @@ export default function AddLecture() {
                     setIsFree(v);
                     Haptics.selectionAsync();
                   }}
-                  trackColor={{ false: C.mutedLight, true: C.green }}
-                  thumbColor="#FFFFFF"
+                  trackColor={{ false: "#E2E8F0", true: "#22C55E" }}
+                  thumbColor="#fff"
                 />
               </MotiView>
             </MotiView>
 
-            {/* ── video content items ── */}
+            {/* Videos */}
             <MotiView
               from={{ opacity: 0, translateY: 14 }}
               animate={{ opacity: 1, translateY: 0 }}
@@ -1152,79 +1021,81 @@ export default function AddLecture() {
                 stiffness: 200,
                 delay: 180,
               }}
-              style={{ gap: 12 }}
             >
-              <View className="flex-row items-center justify-between">
-                <FieldLabel text={`Videos (${contents.length})`} />
+              <View className="flex-row items-center justify-between mb-3">
+                <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
+                  Videos ({videos.length})
+                </Text>
                 <Pressable
-                  onPress={addVideoItem}
-                  className="flex-row items-center gap-[4px] rounded-[10px] border border-[#86EFAC] bg-[#F0FDF4] px-[12px] py-[6px]"
+                  onPress={addVideo}
+                  className="flex-row items-center gap-1 bg-green-50 border border-green-200 px-3 py-1.5 rounded-[10px] active:opacity-75"
                 >
-                  <Plus size={13} color={C.green} strokeWidth={2.5} />
-                  <Text className="text-[12px] font-bold text-[#22C55E]">
+                  <Plus size={13} color="#22C55E" strokeWidth={2.5} />
+                  <Text className="text-[12px] font-bold text-green-600">
                     Add Video
                   </Text>
                 </Pressable>
               </View>
 
-              {contents.length === 0 ? (
+              {videos.length === 0 ? (
                 <MotiView
                   from={{ opacity: 0, scale: 0.96 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ type: "spring", damping: 20, stiffness: 220 }}
                   style={{
-                    backgroundColor: C.card,
+                    backgroundColor: "#fff",
                     borderRadius: 16,
                     borderWidth: 1.5,
                     borderStyle: "dashed",
-                    borderColor: C.cardBorder,
+                    borderColor: "#E8EAF0",
                     padding: 36,
                     alignItems: "center",
                     gap: 10,
                   }}
                 >
-                  <View className="mb-[4px] h-[52px] w-[52px] items-center justify-center rounded-[16px] border border-[#86EFAC] bg-[#F0FDF4]">
-                    <FileVideo size={24} color={C.green} strokeWidth={1.5} />
+                  <View className="w-14 h-14 rounded-2xl bg-green-50 border border-green-200 items-center justify-center mb-1">
+                    <FileVideo size={24} color="#22C55E" strokeWidth={1.5} />
                   </View>
-                  <Text className="text-center text-[14px] font-bold text-[#0F172A]">
+                  <Text className="text-[14px] font-bold text-slate-900 text-center">
                     No videos yet
                   </Text>
-                  <Text className="text-center text-[12px] leading-[18px] text-[#94A3B8]">
+                  <Text className="text-[12px] text-slate-400 text-center leading-[18px]">
                     Tap "Add Video" to attach one or more videos to this lecture
                   </Text>
                 </MotiView>
               ) : (
                 <AnimatePresence>
-                  {contents.map((item, index) => (
+                  {videos.map((v, i) => (
                     <VideoContentRow
-                      key={item.id}
-                      item={item}
-                      index={index}
-                      onChange={updateVideoUrl}
-                      onRemove={removeVideoItem}
+                      key={v.id}
+                      item={v}
+                      index={i}
+                      onChange={updateVideo}
+                      onRemove={removeVideo}
                     />
                   ))}
                 </AnimatePresence>
               )}
 
-              {/* upload pending warning */}
+              {/* Upload pending warning */}
               <AnimatePresence>
-                {videosPending && contents.length > 0 && (
+                {videosPending && videos.length > 0 && (
                   <MotiView
                     from={{ opacity: 0, translateY: -4 }}
                     animate={{ opacity: 1, translateY: 0 }}
                     exit={{ opacity: 0, translateY: -4 }}
-                    transition={{ type: "spring", damping: 20, stiffness: 200 }}
+                    transition={{ type: "timing", duration: 200 }}
                     style={{
-                      backgroundColor: C.amberFaint,
+                      backgroundColor: "#FFFBEB",
                       borderRadius: 12,
                       borderWidth: 1,
-                      borderColor: C.amberBorder,
+                      borderColor: "#FDE68A",
                       paddingHorizontal: 14,
                       paddingVertical: 10,
+                      marginTop: 8,
                     }}
                   >
-                    <Text className="text-[12px] font-semibold text-[#F59E0B]">
+                    <Text className="text-[12px] text-amber-500 font-semibold">
                       Waiting for video uploads to complete before publishing.
                     </Text>
                   </MotiView>
@@ -1232,19 +1103,19 @@ export default function AddLecture() {
               </AnimatePresence>
             </MotiView>
 
-            {/* ── new topic banner ── */}
+            {/* New topic banner */}
             <AnimatePresence>
               {topicMode === "new" && newTopicName.trim() && (
                 <MotiView
                   from={{ opacity: 0, translateY: 8 }}
                   animate={{ opacity: 1, translateY: 0 }}
                   exit={{ opacity: 0, translateY: 8 }}
-                  transition={{ type: "spring", damping: 20, stiffness: 200 }}
+                  transition={{ type: "timing", duration: 240 }}
                   style={{
-                    backgroundColor: C.greenFaint,
+                    backgroundColor: "#F5F3FF",
                     borderRadius: 14,
                     borderWidth: 1.5,
-                    borderColor: C.greenBorder,
+                    borderColor: "#DDD6FE",
                     paddingHorizontal: 16,
                     paddingVertical: 12,
                     flexDirection: "row",
@@ -1252,8 +1123,8 @@ export default function AddLecture() {
                     gap: 10,
                   }}
                 >
-                  <PenLine size={16} color={C.green} strokeWidth={2} />
-                  <Text className="flex-1 text-[13px] font-semibold text-[#22C55E]">
+                  <PenLine size={16} color="#8B5CF6" strokeWidth={2} />
+                  <Text className="flex-1 text-[13px] text-violet-600 font-semibold">
                     Will create topic "{newTopicName.trim()}" under{" "}
                     {selectedSubjectName}
                   </Text>
@@ -1261,7 +1132,7 @@ export default function AddLecture() {
               )}
             </AnimatePresence>
 
-            {/* ── submit ── */}
+            {/* Submit */}
             <MotiView
               from={{ opacity: 0, translateY: 14 }}
               animate={{ opacity: 1, translateY: 0 }}
@@ -1275,7 +1146,7 @@ export default function AddLecture() {
               <Pressable onPress={handleSubmit} disabled={!canSubmit}>
                 <MotiView
                   animate={{
-                    backgroundColor: canSubmit ? C.green : C.disabledBg,
+                    backgroundColor: canSubmit ? "#22C55E" : "#F1F5F9",
                     scale: isSubmitting ? 0.97 : 1,
                   }}
                   transition={{ type: "spring", damping: 16, stiffness: 200 }}
@@ -1284,7 +1155,7 @@ export default function AddLecture() {
                     borderRadius: 16,
                     alignItems: "center",
                     justifyContent: "center",
-                    shadowColor: C.green,
+                    shadowColor: "#22C55E",
                     shadowOffset: { width: 0, height: 8 },
                     shadowOpacity: canSubmit ? 0.28 : 0,
                     shadowRadius: 16,
@@ -1292,9 +1163,9 @@ export default function AddLecture() {
                   }}
                 >
                   {isSubmitting ? (
-                    <View className="flex-row items-center gap-[10px]">
-                      <ActivityIndicator color="#FFFFFF" />
-                      <Text className="text-[14px] font-bold text-white">
+                    <View className="flex-row items-center gap-2.5">
+                      <ActivityIndicator color="#fff" />
+                      <Text className="text-white text-[14px] font-bold">
                         {createTopic.isPending
                           ? "Creating topic..."
                           : createLecture.isPending
@@ -1304,9 +1175,12 @@ export default function AddLecture() {
                     </View>
                   ) : (
                     <Text
-                      className={`text-[15px] font-extrabold tracking-[0.2px] ${
-                        canSubmit ? "text-white" : "text-[#CBD5E1]"
-                      }`}
+                      style={{
+                        color: canSubmit ? "#fff" : "#CBD5E1",
+                        fontSize: 15,
+                        fontWeight: "800",
+                        letterSpacing: 0.2,
+                      }}
                     >
                       {submitLabel()}
                     </Text>
