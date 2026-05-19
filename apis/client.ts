@@ -24,9 +24,9 @@ import {
 } from "../store/auth.store";
 
 import type { RefreshResponse } from "../type/auth.type";
-let node_env = "dev";
+let node_env = "prod";
 
-let prodUrl = "https://medical-lms-backend-77c2.onrender.com/api";
+let prodUrl = "https://medical-lms-backend-kchk.onrender.com/api";
 let DevUrl = "http://192.168.18.105:5000/api";
 
 export const BASE_URL = node_env === "dev" ? DevUrl : prodUrl;
@@ -50,7 +50,7 @@ export const initDeviceId = async (): Promise<void> => {
 
 // ── Axios instance ────────────────────────────────────────────
 export const api = axios.create({
-  baseURL: BASE_URL,
+  baseURL: prodUrl,
   withCredentials: true,
   headers: { "Content-Type": "application/json" },
 });
