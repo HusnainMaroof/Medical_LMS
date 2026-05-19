@@ -1,228 +1,159 @@
 /**
- * app/(studentDashboard)/classes/[classId]/[topicId]/index.tsx
- * Topic detail — lectures list with lock icons + download.
- * Real data from useStudentTopicDetail.
- * NativeWind v4 + Moti + MMKV sync.
+ * app/(studentDashboard)/classes/[classId]/[topicId]/lecture/[lectureId].tsx
  *
- * classId = batchId   (for breadcrumb / back navigation)
- * topicId = topicId
+ * Online lecture player screen.
+ *
+ * Data:  GET /api/student/lectures/:lectureId  (useStudentLectureDetail)
+ * Auth:  requirePaidEnrollment already enforced by backend + frontend guard
+ *        in [topicId]/index.tsx before navigation
+ *
+ * Features:
+ *  - Shared <VideoPlayer> component (also used by downloads/[downloadId])
+ *  - Auto-complete at 90% via VideoPlayer's onComplete callback
+ *  - Real file download with expo-file-system to app-private sandbox
+ *    (never visible in phone gallery or file managers)
+ *  - Download progress bar per lecture
+ *  - All content items rendered: video switcher, PDF, document, link
+ *  - NativeWind v4 + Moti
+ *
+ * Breadcrumb:  {batch} › {subject} › {topic} › {lecture}
  */
 
-import React, { useState, useCallback, useRef } from "react";
+import React, {
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+} from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
   ScrollView,
+  TouchableOpacity,
   ActivityIndicator,
-  Alert,
+  Linking,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { MotiView } from "moti";
 import {
   ArrowLeft,
-  Lock,
-  PlayCircle,
+  CheckCircle2,
+  Circle,
+  Play,
+  FileText,
+  Link2,
+  File,
   Download,
   Trash2,
-  CheckCircle2,
   AlertCircle,
   RefreshCw,
-  FileText,
-  Link,
-  File,
 } from "lucide-react-native";
 
-import type { LectureSummary } from "@/type/student.type";
+import { useStudentLectureDetail } from "@/hooks/useStdQuery";
+import type { LectureContent } from "@/type/student.type";
 import {
-  getCompletedLectures,
-  getDownloadedLectures,
-  toggleDownload,
-  setDownloadProgress as saveDownloadProgress,
-  clearDownloadProgress,
+  isLectureCompleted,
+  toggleLectureCompleted,
+  isLectureDownloaded,
+  deleteLectureDownload,
+  startLectureDownload,
+  cancelLectureDownload,
+  getDownloadProgress,
 } from "@/utils/storage";
-import { useStudentTopicDetail } from "@/hooks/useStdQuery";
+import { VideoPlayer } from "@/components/student/VideoPlayer";
 
-// ─── Download simulation ──────────────────────────────────────────────────────
-function simulateDownload(
-  lectureId: string,
-  onProgress: (p: number) => void,
-  onDone: () => void,
-): () => void {
-  let cancelled = false;
-  let progress = 0;
+// ─── Colors ───────────────────────────────────────────────────────────────────
+const IC = {
+  indigo: "#6366F1",
+  green: "#10B981",
+  amber: "#F59E0B",
+  red: "#EF4444",
+  muted: "#9CA3AF",
+  white: "#FFFFFF",
+} as const;
 
-  const tick = () => {
-    if (cancelled) return;
-    const chunk = 2 + Math.random() * 6;
-    progress = Math.min(progress + chunk, 100);
-    saveDownloadProgress(lectureId, progress);
-    onProgress(progress);
-    if (progress >= 100) {
-      onDone();
-    } else {
-      setTimeout(tick, 120 + Math.random() * 100);
-    }
-  };
-
-  setTimeout(tick, 200);
-  return () => {
-    cancelled = true;
-  };
-}
-
-// ─── Content type icon ────────────────────────────────────────────────────────
-function contentTypeIcon(count: number) {
-  // We only have _count.contents — icon is generic PlayCircle
-  return count;
-}
-
-// ─── LectureRow ───────────────────────────────────────────────────────────────
-interface LectureRowProps {
-  lecture: LectureSummary;
-  isPaid: boolean; // student payment status
-  isCompleted: boolean;
-  isDownloaded: boolean;
-  downloadProgress: number | null;
+// ─────────────────────────────────────────────────────────────────────────────
+// ContentRow — video switcher, PDF/doc/link opener
+// ─────────────────────────────────────────────────────────────────────────────
+interface ContentRowProps {
+  item: LectureContent;
   index: number;
+  isActive: boolean;
   onPress: () => void;
-  onDownloadToggle: () => void;
 }
 
-function LectureRow({
-  lecture,
-  isPaid,
-  isCompleted,
-  isDownloaded,
-  downloadProgress,
-  index,
-  onPress,
-  onDownloadToggle,
-}: LectureRowProps) {
-  const isLocked = !lecture.isFree && !isPaid;
-  const isDownloading =
-    downloadProgress !== null && downloadProgress < 100 && !isDownloaded;
+function ContentRow({ item, index, isActive, onPress }: ContentRowProps) {
+  const iconMap = {
+    video: Play,
+    pdf: FileText,
+    document: File,
+    link: Link2,
+  } as const;
+  const colorMap = {
+    video: IC.indigo,
+    pdf: IC.red,
+    document: IC.amber,
+    link: "#06B6D4",
+  } as const;
+
+  const Icon = iconMap[item.type] ?? File;
+  const color = colorMap[item.type] ?? IC.muted;
+  const label =
+    item.label ?? item.type.charAt(0).toUpperCase() + item.type.slice(1);
 
   return (
     <MotiView
-      from={{ opacity: 0, translateX: -12 }}
+      from={{ opacity: 0, translateX: -10 }}
       animate={{ opacity: 1, translateX: 0 }}
-      transition={{ type: "timing", duration: 300, delay: index * 55 }}
+      transition={{ type: "timing", duration: 270, delay: index * 50 }}
+      className="mb-2"
     >
       <TouchableOpacity
-        onPress={isLocked ? undefined : onPress}
-        activeOpacity={isLocked ? 1 : 0.85}
-        className="bg-white rounded-2xl mb-2 overflow-hidden"
-        style={{
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 1 },
-          shadowOpacity: 0.05,
-          shadowRadius: 4,
-          elevation: 2,
-          opacity: isLocked ? 0.65 : 1,
-        }}
+        onPress={onPress}
+        activeOpacity={0.85}
+        style={[
+          {
+            borderWidth: isActive ? 2 : 0,
+            borderColor: isActive ? IC.indigo : "transparent",
+          },
+          Platform.select({
+            ios: {
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.04,
+              shadowRadius: 4,
+            },
+          }),
+        ]}
+        className="bg-white rounded-2xl flex-row items-center p-3.5 elevation-sm"
       >
-        <View className="flex-row items-center p-4">
-          {/* Order / complete badge */}
-          <View
-            className="w-9 h-9 rounded-full items-center justify-center mr-3"
-            style={{
-              backgroundColor: isCompleted
-                ? "#10B981" + "20"
-                : isLocked
-                  ? "#F3F4F6"
-                  : "#EEF2FF",
-            }}
-          >
-            {isLocked ? (
-              <Lock size={15} color="#9CA3AF" />
-            ) : isCompleted ? (
-              <CheckCircle2 size={17} color="#10B981" />
-            ) : (
-              <Text
-                style={{ fontSize: 12, fontWeight: "700", color: "#6366F1" }}
-              >
-                {lecture.order}
-              </Text>
-            )}
-          </View>
-
-          {/* Title + meta */}
-          <View className="flex-1 mr-2">
-            <Text
-              className="text-gray-900 text-sm font-semibold leading-snug"
-              numberOfLines={2}
-            >
-              {lecture.title}
-            </Text>
-            <View className="flex-row items-center gap-2 mt-1">
-              <PlayCircle size={11} color="#9CA3AF" />
-              <Text className="text-gray-400 text-xs">
-                {lecture._count.contents}{" "}
-                {lecture._count.contents === 1 ? "item" : "items"}
-              </Text>
-              {lecture.isFree && (
-                <>
-                  <Text className="text-gray-200">·</Text>
-                  <View className="bg-emerald-50 px-1.5 py-0.5 rounded-full">
-                    <Text
-                      style={{
-                        color: "#10B981",
-                        fontSize: 9,
-                        fontWeight: "700",
-                      }}
-                    >
-                      FREE
-                    </Text>
-                  </View>
-                </>
-              )}
-              {isLocked && (
-                <>
-                  <Text className="text-gray-200">·</Text>
-                  <Text className="text-gray-400 text-xs">Paid only</Text>
-                </>
-              )}
-            </View>
-          </View>
-
-          {/* Download button — only for unlocked lectures */}
-          {!isLocked && (
-            <TouchableOpacity
-              onPress={onDownloadToggle}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              className="w-8 h-8 items-center justify-center rounded-full"
-              style={{ backgroundColor: isDownloaded ? "#FEE2E2" : "#F3F4F6" }}
-            >
-              {isDownloading ? (
-                <ActivityIndicator size="small" color="#6366F1" />
-              ) : isDownloaded ? (
-                <Trash2 size={14} color="#EF4444" />
-              ) : (
-                <Download size={14} color="#6B7280" />
-              )}
-            </TouchableOpacity>
-          )}
+        {/* Icon badge */}
+        <View
+          style={{ backgroundColor: color + "18" }}
+          className="w-9 h-9 rounded-xl items-center justify-center mr-3"
+        >
+          <Icon size={16} color={color} />
         </View>
 
-        {/* Download progress bar */}
-        {isDownloading && downloadProgress !== null && (
-          <View className="px-4 pb-3">
-            <View className="h-1 bg-gray-100 rounded-full overflow-hidden">
-              <MotiView
-                animate={{ width: `${downloadProgress}%` as any }}
-                transition={{ type: "timing", duration: 180 }}
-                style={{
-                  height: "100%",
-                  backgroundColor: "#6366F1",
-                  borderRadius: 999,
-                }}
-              />
-            </View>
-            <Text className="text-indigo-400 text-xs mt-1 text-center">
-              Downloading… {Math.round(downloadProgress)}%
-            </Text>
+        {/* Label */}
+        <View className="flex-1">
+          <Text
+            className="text-gray-900 text-sm font-semibold"
+            numberOfLines={2}
+          >
+            {label}
+          </Text>
+          <Text className="text-gray-400 text-xs mt-0.5 capitalize">
+            {item.type}
+          </Text>
+        </View>
+
+        {/* Active pill */}
+        {isActive && (
+          <View className="bg-indigo-500 rounded-full px-2 py-0.5">
+            <Text className="text-white text-xs font-bold">Playing</Text>
           </View>
         )}
       </TouchableOpacity>
@@ -230,256 +161,329 @@ function LectureRow({
   );
 }
 
-// ─── Screen ───────────────────────────────────────────────────────────────────
-export default function TopicDetailScreen() {
-  const { classId, topicId } = useLocalSearchParams<{
+// ─────────────────────────────────────────────────────────────────────────────
+// LectureScreen
+// ─────────────────────────────────────────────────────────────────────────────
+export default function lectureId() {
+  const { classId, topicId, lectureId } = useLocalSearchParams<{
     classId: string;
     topicId: string;
+    lectureId: string;
   }>();
   const router = useRouter();
 
-  const { data: topic, isLoading, isError, refetch } =
-    useStudentTopicDetail(topicId ?? "");
+  const {
+    data: lecture,
+    isLoading,
+    isError,
+    refetch,
+  } = useStudentLectureDetail(lectureId ?? "");
 
-  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
-  const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set());
-  const [downloadProgress, setDownloadProgressState] = useState<
-    Record<string, number | null>
-  >({});
+  // ── Local state ───────────────────────────────────────────────────────────
+  const [isCompleted, setIsCompleted] = useState(false);
+  const [activeVideoUrl, setActiveVideoUrl] = useState("");
+  const [isDownloaded, setIsDownloaded] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
 
-  const cancelRefs = useRef<Record<string, (() => void) | null>>({});
-
+  // ── Sync MMKV state on focus ──────────────────────────────────────────────
   useFocusEffect(
     useCallback(() => {
-      setCompletedIds(getCompletedLectures());
-      setDownloadedIds(getDownloadedLectures());
-    }, []),
+      if (!lectureId) return;
+      setIsCompleted(isLectureCompleted(lectureId));
+      setIsDownloaded(isLectureDownloaded(lectureId));
+      // Restore in-progress download % (survived background)
+      const saved = getDownloadProgress(lectureId);
+      setDownloadProgress(saved > 0 ? saved : null);
+    }, [lectureId]),
   );
 
-  // Derive payment status from topic breadcrumb (topic always loads for
-  // enrolled students — lecture access is gated server-side on /lectures/:id)
-  // We read paymentStatus from the batch via topic.subject.batch but it's
-  // not in TopicDetail. We use a heuristic: if the student can load the
-  // topic at all they are enrolled; paid check is per-lecture on the API.
-  // For UI lock icon we check lecture.isFree.
-  // We need paymentStatus from the auth store / dashboard cache.
-  // Import auth store to read paymentStatus from JWT payload.
-  // For simplicity we read it from MMKV dashboard cache via student store.
-  const { useStudentStore } =
-    require("@/store/student.store") as typeof import("@/store/student.store");
-  const dashboard = useStudentStore((s) => s.dashboard);
-  // Find enrollment for this batch
-  const enrollment = dashboard?.enrollments.find(
-    (e) => e.batch.id === classId,
-  );
-  const isPaid = enrollment?.paymentStatus === "paid";
+  // ── Set first video URL once data loads ──────────────────────────────────
+  useEffect(() => {
+    if (!lecture) return;
+    const firstVideo = lecture.contents.find((c) => c.type === "video");
+    if (firstVideo && !activeVideoUrl) {
+      setActiveVideoUrl(firstVideo.url);
+    }
+  }, [lecture]);
 
-  const handleDownloadToggle = (lectureId: string) => {
-    if (downloadedIds.has(lectureId)) {
-      toggleDownload(lectureId);
-      setDownloadedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(lectureId);
-        return next;
-      });
-      clearDownloadProgress(lectureId);
+  // ── Handlers ──────────────────────────────────────────────────────────────
+
+  const handleToggleComplete = useCallback(() => {
+    if (!lectureId) return;
+    setIsCompleted(toggleLectureCompleted(lectureId));
+  }, [lectureId]);
+
+  const handleContentPress = useCallback((item: LectureContent) => {
+    if (item.type === "video") {
+      setActiveVideoUrl(item.url);
+    } else {
+      Linking.openURL(item.url).catch(() => {});
+    }
+  }, []);
+
+  const handleDownloadToggle = useCallback(async () => {
+    if (!lectureId || !lecture) return;
+
+    // ── Delete ──────────────────────────────────────────────────────────────
+    if (isDownloaded) {
+      await deleteLectureDownload(lectureId);
+      setIsDownloaded(false);
+      setDownloadProgress(null);
       return;
     }
 
-    const inProgress =
-      downloadProgress[lectureId] !== null &&
-      downloadProgress[lectureId] !== undefined;
-    if (inProgress) {
-      cancelRefs.current[lectureId]?.();
-      cancelRefs.current[lectureId] = null;
-      clearDownloadProgress(lectureId);
-      setDownloadProgressState((prev) => ({ ...prev, [lectureId]: null }));
+    // ── Cancel in-progress ──────────────────────────────────────────────────
+    if (downloadProgress !== null) {
+      await cancelLectureDownload(lectureId);
+      setDownloadProgress(null);
       return;
     }
 
-    // Start download
-    setDownloadProgressState((prev) => ({ ...prev, [lectureId]: 0 }));
+    // ── Start download ───────────────────────────────────────────────────────
+    // We need a real video URL. Use the active video URL if it's remote.
+    const videoUrl = activeVideoUrl;
+    if (!videoUrl || videoUrl.startsWith("file://")) {
+      // Already local or no video — nothing to download
+      return;
+    }
 
-    const cancel = simulateDownload(
+    setDownloadProgress(0);
+
+    await startLectureDownload({
       lectureId,
-      (p) => setDownloadProgressState((prev) => ({ ...prev, [lectureId]: p })),
-      () => {
-        toggleDownload(lectureId);
-        setDownloadedIds((prev) => new Set([...prev, lectureId]));
-        setDownloadProgressState((prev) => ({ ...prev, [lectureId]: null }));
-        clearDownloadProgress(lectureId);
-        cancelRefs.current[lectureId] = null;
+      videoUrl,
+      meta: {
+        lectureId,
+        title: lecture.title,
+        topicName: lecture.topic.name,
+        subjectName: lecture.topic.subject.name,
+        batchName: lecture.topic.subject.batch.name,
       },
-    );
+      onProgress: (percent) => setDownloadProgress(percent),
+      onDone: (_filePath) => {
+        setIsDownloaded(true);
+        setDownloadProgress(null);
+      },
+      onError: (_err) => {
+        setDownloadProgress(null);
+      },
+    });
+  }, [lectureId, lecture, isDownloaded, downloadProgress, activeVideoUrl]);
 
-    cancelRefs.current[lectureId] = cancel;
-  };
-
-  // ── Loading ──────────────────────────────────────────────────────────────
-  if (isLoading) {
+  // ─────────────────────────────────────────────────────────────────────────
+  // Loading
+  // ─────────────────────────────────────────────────────────────────────────
+  if (isLoading && !lecture) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center">
-        <ActivityIndicator size="large" color="#6366F1" />
-        <Text className="text-gray-400 text-sm mt-3">Loading topic…</Text>
+      <View className="flex-1 bg-gray-950 items-center justify-center">
+        <ActivityIndicator size="large" color={IC.indigo} />
+        <Text className="text-gray-400 text-sm mt-3">Loading lecture…</Text>
+      </View>
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Error
+  // ─────────────────────────────────────────────────────────────────────────
+  if (isError || !lecture) {
+    return (
+      <SafeAreaView className="flex-1 bg-gray-950 items-center justify-center px-8">
+        <AlertCircle size={40} color={IC.red} />
+        <Text className="text-white text-base font-semibold mt-3 text-center">
+          Could not load lecture
+        </Text>
+        <TouchableOpacity
+          onPress={() => refetch()}
+          className="flex-row items-center gap-2 mt-5 bg-indigo-500 px-5 py-2.5 rounded-full"
+        >
+          <RefreshCw size={15} color={IC.white} />
+          <Text className="text-white text-sm font-semibold">Retry</Text>
+        </TouchableOpacity>
       </SafeAreaView>
     );
   }
 
-  // ── Error ────────────────────────────────────────────────────────────────
-  if (isError || !topic) {
-    return (
-      <SafeAreaView className="flex-1 bg-gray-50">
-        <View className="px-5 pt-4">
+  const videoContents = lecture.contents.filter((c) => c.type === "video");
+  const isDownloading =
+    downloadProgress !== null && downloadProgress < 100 && !isDownloaded;
+
+  return (
+    <View className="flex-1 bg-gray-950">
+      {/* ── Video player (top, full-width 16:9) ─────────────────────────── */}
+      <VideoPlayer
+        source={activeVideoUrl}
+        progressKey={lectureId ?? ""}
+        onComplete={() => {
+          if (lectureId && !isCompleted) {
+            toggleLectureCompleted(lectureId);
+            setIsCompleted(true);
+          }
+        }}
+      />
+
+      {/* ── Info panel ───────────────────────────────────────────────────── */}
+      <ScrollView
+        className="flex-1 bg-gray-50"
+        contentContainerStyle={{ paddingBottom: 80 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Back row */}
+        <View className="flex-row items-center px-4 pt-4 mb-3">
           <TouchableOpacity
             onPress={() => router.back()}
-            className="w-9 h-9 rounded-full bg-gray-200 items-center justify-center mb-4"
+            className="w-9 h-9 rounded-full bg-gray-200 items-center justify-center mr-3"
           >
             <ArrowLeft size={18} color="#374151" />
           </TouchableOpacity>
-        </View>
-        <View className="flex-1 items-center justify-center px-8">
-          <AlertCircle size={40} color="#EF4444" />
-          <Text className="text-gray-700 text-base font-semibold mt-3 text-center">
-            Could not load topic
-          </Text>
-          <TouchableOpacity
-            onPress={() => refetch()}
-            className="flex-row items-center gap-2 mt-5 bg-indigo-500 px-5 py-2.5 rounded-full"
+          <Text
+            className="text-gray-400 text-xs flex-1 leading-4"
+            numberOfLines={2}
           >
-            <RefreshCw size={15} color="#fff" />
-            <Text className="text-white text-sm font-semibold">Retry</Text>
-          </TouchableOpacity>
+            {lecture.topic.subject.batch.name}
+            {" › "}
+            {lecture.topic.subject.name}
+            {" › "}
+            {lecture.topic.name}
+          </Text>
         </View>
-      </SafeAreaView>
-    );
-  }
 
-  const completedCount = topic.lectures.filter((l) =>
-    completedIds.has(l.id),
-  ).length;
-  const totalLectures = topic.lectures.length;
-  const percent =
-    totalLectures > 0
-      ? Math.round((completedCount / totalLectures) * 100)
-      : 0;
-
-  return (
-    <SafeAreaView className="flex-1 bg-gray-50">
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingBottom: 120 }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ── Hero header ───────────────────────────────────────────────── */}
+        {/* Title + complete toggle */}
         <MotiView
-          from={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ type: "timing", duration: 400 }}
-          className="px-5 pt-4 pb-6"
-          style={{ backgroundColor: "#6366F1" }}
+          from={{ opacity: 0, translateY: 8 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: "timing", duration: 350 }}
+          className="px-4"
         >
-          {/* Back */}
-          <TouchableOpacity
-            onPress={() => router.back()}
-            className="w-9 h-9 rounded-full bg-white/20 items-center justify-center mb-5"
-          >
-            <ArrowLeft size={18} color="#fff" />
-          </TouchableOpacity>
+          <View className="flex-row items-start justify-between mb-2">
+            <Text className="text-gray-900 text-xl font-bold flex-1 mr-3 leading-7">
+              {lecture.title}
+            </Text>
+            <TouchableOpacity
+              onPress={handleToggleComplete}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              className="mt-1"
+            >
+              {isCompleted ? (
+                <CheckCircle2 size={26} color={IC.green} />
+              ) : (
+                <Circle size={26} color="#D1D5DB" />
+              )}
+            </TouchableOpacity>
+          </View>
 
-          {/* Breadcrumb */}
-          <Text className="text-white/60 text-xs mb-1">
-            {topic.subject.batch.name} · {topic.subject.name}
-          </Text>
+          {/* Completed banner */}
+          {isCompleted && (
+            <MotiView
+              from={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: "spring", damping: 14 }}
+              className="flex-row items-center gap-2 bg-emerald-50 rounded-xl px-4 py-2.5 mb-3"
+            >
+              <CheckCircle2 size={15} color={IC.green} />
+              <Text className="text-emerald-600 text-sm font-semibold">
+                Marked as complete
+              </Text>
+            </MotiView>
+          )}
 
-          <Text className="text-white text-2xl font-bold leading-snug mb-2">
-            {topic.name}
-          </Text>
-          {topic.description ? (
-            <Text className="text-white/70 text-sm mb-4">
-              {topic.description}
+          {lecture.description ? (
+            <Text className="text-gray-500 text-sm leading-5 mb-4">
+              {lecture.description}
             </Text>
           ) : null}
 
-          {/* Progress bar */}
-          {totalLectures > 0 && (
-            <View className="mt-2">
-              <View className="flex-row items-center justify-between mb-1.5">
-                <Text className="text-white/70 text-xs">Progress</Text>
-                <Text className="text-white text-xs font-bold">{percent}%</Text>
-              </View>
-              <View className="h-1.5 bg-white/20 rounded-full overflow-hidden">
+          {/* ── Download button ─────────────────────────────────────────── */}
+          <TouchableOpacity
+            onPress={handleDownloadToggle}
+            style={[
+              {
+                backgroundColor: isDownloaded
+                  ? "#FEE2E2"
+                  : isDownloading
+                    ? "#EEF2FF"
+                    : "#F3F4F6",
+              },
+              Platform.select({
+                ios: {
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 1 },
+                  shadowOpacity: 0.06,
+                  shadowRadius: 3,
+                },
+              }),
+            ]}
+            className="flex-row items-center justify-center gap-2 rounded-xl py-3 mb-4 elevation-xs"
+          >
+            {isDownloading ? (
+              <>
+                <ActivityIndicator size="small" color={IC.indigo} />
+                <Text
+                  style={{ color: IC.indigo }}
+                  className="text-sm font-semibold"
+                >
+                  {Math.round(downloadProgress ?? 0)}% — tap to cancel
+                </Text>
+              </>
+            ) : isDownloaded ? (
+              <>
+                <Trash2 size={16} color={IC.red} />
+                <Text className="text-red-500 text-sm font-semibold">
+                  Remove download
+                </Text>
+              </>
+            ) : (
+              <>
+                <Download size={16} color="#6B7280" />
+                <Text className="text-gray-600 text-sm font-semibold">
+                  Download for offline
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+
+          {/* Download progress bar */}
+          {isDownloading && downloadProgress !== null && (
+            <MotiView
+              from={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="mb-4"
+            >
+              <View className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
                 <MotiView
-                  from={{ width: "0%" }}
-                  animate={{ width: `${percent}%` as any }}
-                  transition={{ type: "timing", duration: 700, delay: 200 }}
+                  animate={{ width: `${downloadProgress}%` as any }}
+                  transition={{ type: "timing", duration: 200 }}
                   style={{
                     height: "100%",
-                    backgroundColor: "#fff",
+                    backgroundColor: IC.indigo,
                     borderRadius: 999,
                   }}
                 />
               </View>
-              <Text className="text-white/60 text-xs mt-1.5">
-                {completedCount}/{totalLectures} completed
-              </Text>
-            </View>
+            </MotiView>
           )}
         </MotiView>
 
-        {/* ── Unpaid warning ────────────────────────────────────────────── */}
-        {!isPaid && (
-          <MotiView
-            from={{ opacity: 0, translateY: -4 }}
-            animate={{ opacity: 1, translateY: 0 }}
-            transition={{ type: "timing", duration: 300 }}
-            className="mx-5 mt-4"
-          >
-            <View className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex-row items-center gap-3">
-              <Lock size={16} color="#F59E0B" />
-              <Text className="text-amber-700 text-xs flex-1">
-                Only free lectures are accessible. Upgrade to paid to unlock
-                all content.
-              </Text>
-            </View>
-          </MotiView>
-        )}
-
-        {/* ── Lectures list ─────────────────────────────────────────────── */}
-        <View className="px-5 pt-5">
-          <Text className="text-gray-900 text-base font-bold mb-3">
-            Lectures ({totalLectures})
+        {/* ── Content list ─────────────────────────────────────────────────── */}
+        <View className="px-4 pt-2">
+          <Text className="text-gray-900 text-sm font-bold mb-3">
+            Content ({lecture.contents.length})
           </Text>
 
-          {topic.lectures.length === 0 ? (
-            <View className="items-center py-12">
-              <PlayCircle size={40} color="#D1D5DB" />
-              <Text className="text-gray-400 text-sm mt-3">
-                No lectures in this topic yet
-              </Text>
-            </View>
+          {lecture.contents.length === 0 ? (
+            <Text className="text-gray-400 text-sm">No content items.</Text>
           ) : (
-            topic.lectures.map((lecture, i) => (
-              <LectureRow
-                key={lecture.id}
-                lecture={lecture}
-                isPaid={isPaid ?? false}
-                isCompleted={completedIds.has(lecture.id)}
-                isDownloaded={downloadedIds.has(lecture.id)}
-                downloadProgress={downloadProgress[lecture.id] ?? null}
+            lecture.contents.map((item, i) => (
+              <ContentRow
+                key={item.id}
+                item={item}
                 index={i}
-                onPress={() =>
-                  router.push({
-                    pathname:
-                      "/(studentDashboard)/classes/[classId]/[topicId]/lecture/[lectureId]",
-                    params: { classId, topicId, lectureId: lecture.id },
-                  })
-                }
-                onDownloadToggle={() => handleDownloadToggle(lecture.id)}
+                isActive={item.type === "video" && item.url === activeVideoUrl}
+                onPress={() => handleContentPress(item)}
               />
             ))
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

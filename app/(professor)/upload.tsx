@@ -754,7 +754,7 @@ export default function AddLecture() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View className="px-5 pt-7 pb-16" style={{ gap: 22 }}>
+          <View className="px-5 pt-7 pb-40" style={{ gap: 22 }}>
             {/* Header */}
             <MotiView
               from={{ opacity: 0, translateY: -12 }}
@@ -974,41 +974,7 @@ export default function AddLecture() {
                 </MotiView>
               </View>
 
-              {/* Free preview toggle */}
-              <MotiView
-                animate={{
-                  backgroundColor: isFree ? "#F0FDF4" : "#F8FAFC",
-                  borderColor: isFree ? "#86EFAC" : "#E8EAF0",
-                }}
-                transition={{ type: "timing", duration: 200 }}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  borderRadius: 14,
-                  borderWidth: 1.5,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                }}
-              >
-                <View style={{ gap: 2 }}>
-                  <Text className="text-[14px] font-bold text-slate-900">
-                    Free Preview
-                  </Text>
-                  <Text className="text-[12px] text-slate-400 font-medium">
-                    Visible without paid enrollment
-                  </Text>
-                </View>
-                <Switch
-                  value={isFree}
-                  onValueChange={(v) => {
-                    setIsFree(v);
-                    Haptics.selectionAsync();
-                  }}
-                  trackColor={{ false: "#E2E8F0", true: "#22C55E" }}
-                  thumbColor="#fff"
-                />
-              </MotiView>
+          
             </MotiView>
 
             {/* Videos */}

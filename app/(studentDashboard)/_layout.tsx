@@ -1,12 +1,4 @@
-/**
- * app/(studentDashboard)/_layout.tsx
- *
- * ADDED:
- *   - useIsOnline() — when offline, non-downloads tabs are visually dimmed
- *     and pressing them shows a toast instead of navigating
- *   - Downloads tab shows a green dot indicator when offline
- *     (signals "this is where you need to go")
- */
+// app/(studentDashboard)/_layout.tsx
 
 import { Tabs } from "expo-router";
 import { View, Text, Pressable } from "react-native";
@@ -19,7 +11,6 @@ import {
   DownloadCloud,
   UserCircle,
   LucideIcon,
-  WifiOff,
 } from "lucide-react-native";
 import Toast from "react-native-toast-message";
 import { useIsOnline } from "@/hooks/useNetworkQ";
@@ -29,7 +20,7 @@ const Theme = {
   green: "#22C55E",
   muted: "#5A5A5E",
   white: "#FFFFFF",
-  dim: "#2C2C2E", 
+  dim: "#5A5A5E", 
 };
 
 // ── Tab Icon ──────────────────────────────────────────────────────────────────
@@ -38,8 +29,8 @@ interface TabIconProps {
   icon: LucideIcon;
   label: string;
   focused: boolean;
-  offline?: boolean; // true when network is down
-  isDownloads?: boolean; // special indicator for downloads tab
+  offline?: boolean;
+  isDownloads?: boolean;
 }
 
 function TabIcon({
@@ -49,59 +40,113 @@ function TabIcon({
   offline = false,
   isDownloads = false,
 }: TabIconProps) {
-  // When offline: only downloads tab is "live"; others are dimmed
   const isDisabled = offline && !isDownloads;
-  const iconColor = isDisabled
-    ? Theme.dim
-    : focused
-      ? Theme.green
-      : Theme.muted;
+  
+  // Guard the icon/text colors against offline states
+  const activeIconColor = isDisabled ? Theme.dim : Theme.white;
+  const inactiveIconColor = isDisabled ? Theme.dim : Theme.muted;
 
   return (
-    <View style={{ alignItems: "center", justifyContent: "center", gap: 3 }}>
-      <View style={{ position: "relative" }}>
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", width: "100%", height: "100%" }}>
+      
+      {/* 1. THE FLOATING FAB BUBBLE & ICON */}
+      <MotiView
+        animate={{
+          // Only levitate up if focused AND not disabled by offline guard
+          translateY: focused && !isDisabled ? -22 : -2, 
+        }}
+        transition={{ type: "spring", damping: 16, stiffness: 220 }}
+        style={{
+          position: "absolute",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 10, 
+        }}
+      >
+        {/* Outer Ring & Green Center Bubble */}
         <MotiView
-          animate={{ scale: focused ? 1.18 : 1 }}
-          transition={{ type: "spring", damping: 15, stiffness: 220 }}
+          animate={{
+            scale: focused && !isDisabled ? 1 : 0.4,
+            opacity: focused && !isDisabled ? 1 : 0,
+          }}
+          transition={{ type: "spring", damping: 16, stiffness: 220 }}
+          style={{
+            position: "absolute",
+            width: 56,
+            height: 56,
+            borderRadius: 28,
+            backgroundColor: Theme.bar, 
+            alignItems: "center",
+            justifyContent: "center",
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: 0.5,
+            shadowRadius: 12,
+            elevation: 12,
+          }}
         >
-          <Icon size={22} color={iconColor} strokeWidth={focused ? 2.5 : 1.8} />
-        </MotiView>
-
-        {/* Offline dot on downloads tab — pulses to draw attention */}
-        {offline && isDownloads && (
-          <MotiView
-            from={{ opacity: 0.4, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{
-              type: "timing",
-              duration: 800,
-              loop: true,
-            }}
+          <View
             style={{
-              position: "absolute",
-              top: -2,
-              right: -4,
-              width: 8,
-              height: 8,
-              borderRadius: 4,
-              backgroundColor: "#10B981",
-              borderWidth: 1.5,
-              borderColor: Theme.bar,
+              width: 46,
+              height: 46,
+              borderRadius: 23,
+              backgroundColor: Theme.green,
             }}
           />
-        )}
-      </View>
+        </MotiView>
 
+        {/* The Icon Wrapper (Handles core icon rendering and pulsing offline indicator) */}
+        <View style={{ position: "relative" }}>
+          <Icon
+            size={focused && !isDisabled ? 24 : 22}
+            color={focused ? activeIconColor : inactiveIconColor}
+            strokeWidth={focused && !isDisabled ? 2.4 : 2}
+          />
+
+          {/* Preserved: Offline pulsing dot on downloads tab */}
+          {offline && isDownloads && (
+            <MotiView
+              from={{ opacity: 0.4, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{
+                type: "timing",
+                duration: 800,
+                loop: true,
+              }}
+              style={{
+                position: "absolute",
+                top: -4,
+                right: -6,
+                width: 10,
+                height: 10,
+                borderRadius: 5,
+                backgroundColor: "#10B981",
+                borderWidth: 1.5,
+                borderColor: Theme.bar,
+              }}
+            />
+          )}
+        </View>
+      </MotiView>
+
+      {/* 2. THE TEXT LABEL */}
       <MotiView
-        animate={{ opacity: isDisabled ? 0.3 : focused ? 1 : 0.5 }}
-        transition={{ type: "timing", duration: 180 }}
+        animate={{
+          translateY: focused && !isDisabled ? 16 : 18, 
+          opacity: isDisabled ? 0.3 : focused ? 1 : 0.5
+        }}
+        transition={{ type: "spring", damping: 16, stiffness: 220 }}
+        style={{ 
+          position: "absolute", 
+          zIndex: 20 
+        }} 
       >
         <Text
           style={{
-            fontSize: 10,
-            fontWeight: focused ? "700" : "500",
-            color: iconColor,
-            letterSpacing: 0.2,
+            fontSize: 12,
+            fontWeight: focused && !isDisabled ? "700" : "500",
+            color: focused ? activeIconColor : inactiveIconColor, 
+            letterSpacing: 0.3,
           }}
         >
           {label}
@@ -124,7 +169,7 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
         bottom: 0,
         left: 0,
         right: 0,
-        paddingBottom: insets.bottom || 16,
+        paddingBottom: insets.bottom || 12,
         backgroundColor: "transparent",
       }}
     >
@@ -132,13 +177,10 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
         style={{
           flexDirection: "row",
           backgroundColor: Theme.bar,
-          marginHorizontal: 14,
-          borderRadius: 30,
-          paddingHorizontal: 8,
-          paddingTop: 10,
-          paddingBottom: 10,
+          marginHorizontal: 1, // Layout Margin
+          borderRadius: 15,     // Rounded modern floating bar look
+          height: 74,           // Spacious vertical alignment
           alignItems: "center",
-          justifyContent: "space-around",
           shadowColor: "#000",
           shadowOffset: { width: 0, height: 10 },
           shadowOpacity: 0.45,
@@ -151,7 +193,7 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           const focused = state.index === index;
           const isDownloads = route.name === "downloads";
 
-          // When offline, block navigation to non-download tabs
+          // Preserved unchanged: Offline guard routing protection logic
           const onPress = () => {
             if (!isOnline && !isDownloads) {
               Toast.show({
@@ -176,7 +218,7 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
             <Pressable
               key={route.key}
               onPress={onPress}
-              style={{ flex: 1, alignItems: "center" }}
+              style={{ flex: 1, alignItems: "center", height: "100%", justifyContent: "center" }}
             >
               {options.tabBarIcon?.({
                 focused,

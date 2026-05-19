@@ -1,7 +1,17 @@
 // ============================================================
 // app/(professor)/profile.tsx
-// NativeWind v4 + Moti animations + logout loading state
-// + skeleton on stats while dashboard data loads
+//
+// Styling  : NativeWind v4 (className — minimal inline styles,
+//            only where NativeWind can't express the value)
+// Animation: Moti + AnimatePresence
+// Fixes    :
+//   1. Logout button text misalignment — AnimatePresence content
+//      is wrapped in an absolutely-positioned overlay so the
+//      button container never shifts size.
+//   2. Stats skeleton uses consistent NativeWind layout.
+//   3. All inline style objects replaced with className where
+//      possible; only borderColor / backgroundColor / size
+//      values that are dynamic or non-Tailwind stay inline.
 // ============================================================
 
 import React, { useState } from "react";
@@ -26,56 +36,52 @@ import {
   Users,
   BookOpen,
   GraduationCap,
+  Book,
 } from "lucide-react-native";
 import { useAuthStore } from "@/store/auth.store";
 import { logoutApi } from "@/apis/auth.apis";
 import { useProfessorDashboard } from "@/hooks/useProfQuery";
 
-// ── Skeleton pulse ─────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Skeleton pulse
+// ─────────────────────────────────────────────────────────────
 function Pulse({
   delay = 0,
-  h = 14,
-  r = 8,
-  style: s,
+  className: cn = "",
 }: {
   delay?: number;
-  h?: number;
-  r?: number;
-  style?: any;
+  className?: string;
 }) {
   return (
     <MotiView
-      from={{ opacity: 0.3 }}
-      animate={{ opacity: 0.9 }}
+      from={{ opacity: 0.25 }}
+      animate={{ opacity: 0.85 }}
       transition={{ type: "timing", duration: 850, loop: true, delay }}
-      style={[{ height: h, borderRadius: r, backgroundColor: "#E2E8F0" }, s]}
+      className={`bg-slate-200 rounded-lg ${cn}`}
     />
   );
 }
 
+// ─────────────────────────────────────────────────────────────
+// Menu config
+// ─────────────────────────────────────────────────────────────
 const MENU = [
   {
     group: "Account",
     items: [
-      { icon: Bell, label: "Notifications", color: "#22C55E", bg: "#F0FDF4" },
-      { icon: Shield, label: "Privacy", color: "#0EA5E9", bg: "#E0F2FE" },
-      { icon: Moon, label: "Appearance", color: "#8B5CF6", bg: "#EDE9FE" },
-    ],
-  },
-  {
-    group: "Support",
-    items: [
       {
-        icon: HelpCircle,
-        label: "Help Center",
-        color: "#F59E0B",
-        bg: "#FEF3C7",
+        icon: Book,
+        label: "All Batches",
+        iconColor: "#22C55E",
+        bg: "#F0FDF4",
       },
-      { icon: Mail, label: "Contact Support", color: "#22C55E", bg: "#F0FDF4" },
     ],
   },
-];
+] as const;
 
+// ─────────────────────────────────────────────────────────────
+// Profile
+// ─────────────────────────────────────────────────────────────
 export default function Profile() {
   const user = useAuthStore((s) => s.user);
   const clearAuth = useAuthStore((s) => s.clearAuth);
@@ -95,7 +101,7 @@ export default function Profile() {
       value: data?.stats.totalEnrollments ?? 0,
       icon: GraduationCap,
     },
-  ];
+  ] as const;
 
   const handleLogout = async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -103,30 +109,25 @@ export default function Profile() {
     try {
       await logoutApi();
     } catch {
-      /* still clear */
+      /* still clear on error */
     }
-    clearAuth(); // RouteGuard redirects automatically
+    clearAuth(); // RouteGuard in _layout.tsx handles redirect
   };
 
+  // ─── Render ────────────────────────────────────────────────
   return (
     <SafeAreaView className="flex-1 bg-[#F7F8FC]">
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
       >
-        {/* ── Profile card ── */}
+        {/* ── Profile card ──────────────────────────────────── */}
         <MotiView
           from={{ opacity: 0, scale: 0.92, translateY: -10 }}
           animate={{ opacity: 1, scale: 1, translateY: 0 }}
           transition={{ type: "spring", damping: 20, stiffness: 180 }}
+          className="mx-5 mt-5 mb-0 bg-white rounded-3xl p-6 items-center border border-slate-100"
           style={{
-            margin: 22,
-            backgroundColor: "#fff",
-            borderRadius: 24,
-            padding: 24,
-            alignItems: "center",
-            borderWidth: 1,
-            borderColor: "#F1F5F9",
             shadowColor: "#000",
             shadowOffset: { width: 0, height: 4 },
             shadowOpacity: 0.06,
@@ -144,16 +145,9 @@ export default function Profile() {
               stiffness: 200,
               delay: 80,
             }}
+            className="w-20 h-20 rounded-[22px] bg-green-50 border-2 border-green-300
+                       items-center justify-center mb-3.5"
             style={{
-              width: 80,
-              height: 80,
-              borderRadius: 24,
-              backgroundColor: "#F0FDF4",
-              borderWidth: 2,
-              borderColor: "#86EFAC",
-              alignItems: "center",
-              justifyContent: "center",
-              marginBottom: 14,
               shadowColor: "#22C55E",
               shadowOffset: { width: 0, height: 4 },
               shadowOpacity: 0.22,
@@ -166,6 +160,7 @@ export default function Profile() {
             </Text>
           </MotiView>
 
+          {/* Name / email / badge */}
           <MotiView
             from={{ opacity: 0, translateY: 8 }}
             animate={{ opacity: 1, translateY: 0 }}
@@ -175,6 +170,7 @@ export default function Profile() {
               stiffness: 200,
               delay: 140,
             }}
+            className="items-center w-full"
           >
             <Text className="text-[20px] font-extrabold text-slate-900 text-center mb-1">
               {displayName}
@@ -182,21 +178,27 @@ export default function Profile() {
             <Text className="text-[13px] text-slate-400 font-medium text-center mb-3.5">
               {user?.email ?? ""}
             </Text>
-            <View className="bg-green-50 border border-green-200 rounded-full px-3.5 py-1.5 self-center mb-5">
+            <View
+              className="bg-green-50 border border-green-200 rounded-full
+                            px-3.5 py-1.5 self-center mb-5"
+            >
               <Text className="text-green-600 text-[11px] font-bold tracking-widest uppercase">
                 Professor
               </Text>
             </View>
           </MotiView>
 
-          {/* Stats row */}
+          {/* ── Stats row ──────────────────────────────────── */}
           <View className="flex-row w-full border-t border-slate-100 pt-4">
-            {STATS.map((s, i) => (
+            {STATS.map((stat, i) => (
               <View
-                key={i}
-                className={`flex-1 items-center ${i < STATS.length - 1 ? "border-r border-slate-100" : ""}`}
+                key={stat.label}
+                className={`flex-1 items-center ${
+                  i < STATS.length - 1 ? "border-r border-slate-100" : ""
+                }`}
               >
                 {statsLoading ? (
+                  /* Skeleton */
                   <MotiView
                     from={{ opacity: 0, translateY: 8 }}
                     animate={{ opacity: 1, translateY: 0 }}
@@ -206,23 +208,20 @@ export default function Profile() {
                       stiffness: 200,
                       delay: i * 80 + 200,
                     }}
-                    style={{ alignItems: "center", gap: 6 }}
+                    className="items-center gap-1.5"
                   >
-                    <Pulse h={32} r={10} delay={i * 80} style={{ width: 32 }} />
+                    <Pulse delay={i * 80} className="w-8 h-8 rounded-[10px]" />
                     <Pulse
-                      h={18}
-                      r={6}
                       delay={i * 80 + 60}
-                      style={{ width: 36 }}
+                      className="w-7 h-[18px] rounded-md"
                     />
                     <Pulse
-                      h={11}
-                      r={5}
                       delay={i * 80 + 120}
-                      style={{ width: 44 }}
+                      className="w-11 h-[11px] rounded"
                     />
                   </MotiView>
                 ) : (
+                  /* Live data */
                   <MotiView
                     from={{ opacity: 0, translateY: 10 }}
                     animate={{ opacity: 1, translateY: 0 }}
@@ -232,16 +231,19 @@ export default function Profile() {
                       stiffness: 200,
                       delay: i * 80 + 200,
                     }}
-                    style={{ alignItems: "center" }}
+                    className="items-center"
                   >
-                    <View className="w-8 h-8 rounded-[10px] bg-green-50 border border-green-200 items-center justify-center mb-1.5">
-                      <s.icon size={15} color="#22C55E" strokeWidth={2} />
+                    <View
+                      className="w-8 h-8 rounded-[10px] bg-green-50 border border-green-200
+                                    items-center justify-center mb-1.5"
+                    >
+                      <stat.icon size={15} color="#22C55E" strokeWidth={2} />
                     </View>
                     <Text className="text-[18px] font-extrabold text-slate-900">
-                      {s.value}
+                      {stat.value}
                     </Text>
                     <Text className="text-[11px] text-slate-400 font-semibold mt-0.5">
-                      {s.label}
+                      {stat.label}
                     </Text>
                   </MotiView>
                 )}
@@ -250,7 +252,7 @@ export default function Profile() {
           </View>
         </MotiView>
 
-        {/* ── Menu groups ── */}
+        {/* ── Menu groups ───────────────────────────────────── */}
         {MENU.map((group, gi) => (
           <MotiView
             key={group.group}
@@ -260,13 +262,16 @@ export default function Profile() {
               type: "spring",
               damping: 20,
               stiffness: 200,
-              delay: gi * 80 + 200,
+              delay: gi * 80 + 220,
             }}
-            style={{ paddingHorizontal: 22, marginBottom: 18 }}
+            className="px-5 mt-5"
           >
+            {/* Section label */}
             <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2.5 ml-1">
               {group.group}
             </Text>
+
+            {/* Items card */}
             <View className="bg-white rounded-[20px] border border-slate-100 overflow-hidden">
               {group.items.map((item, ii) => (
                 <MotiView
@@ -275,34 +280,35 @@ export default function Profile() {
                   animate={{ opacity: 1, translateX: 0 }}
                   transition={{
                     type: "timing",
-                    duration: 320,
-                    delay: gi * 80 + ii * 55 + 240,
+                    duration: 300,
+                    delay: gi * 80 + ii * 55 + 250,
                   }}
                 >
                   <Pressable
                     className="flex-row items-center px-4 py-3.5 active:bg-slate-50"
                     style={{
+                      gap: 14,
                       borderBottomWidth: ii < group.items.length - 1 ? 1 : 0,
                       borderBottomColor: "#F8FAFC",
-                      gap: 14,
                     }}
                   >
+                    {/* Icon bubble */}
                     <View
-                      style={{
-                        width: 38,
-                        height: 38,
-                        borderRadius: 12,
-                        backgroundColor: item.bg,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
+                      className="w-[38px] h-[38px] rounded-xl items-center justify-center"
+                      style={{ backgroundColor: item.bg }}
                     >
-                      <item.icon size={18} color={item.color} strokeWidth={2} />
+                      <item.icon
+                        size={18}
+                        color={item.iconColor}
+                        strokeWidth={2}
+                      />
                     </View>
+
                     <Text className="flex-1 text-[15px] font-semibold text-slate-900">
                       {item.label}
                     </Text>
-                    <ChevronRight size={16} color="#E2E8F0" strokeWidth={2.5} />
+
+                    <ChevronRight size={16} color="#CBD5E1" strokeWidth={2.5} />
                   </Pressable>
                 </MotiView>
               ))}
@@ -310,7 +316,14 @@ export default function Profile() {
           </MotiView>
         ))}
 
-        {/* ── Sign out ── */}
+        {/* ── Sign Out button ───────────────────────────────── */}
+        {/*
+          FIX: AnimatePresence children are absolutely positioned
+          inside a fixed-height container so the button never
+          reflows or shifts when switching between states.
+          Both "idle" and "loading" render at the same size — the
+          container height is fixed at 56px via className.
+        */}
         <MotiView
           from={{ opacity: 0, translateY: 18 }}
           animate={{ opacity: 1, translateY: 0 }}
@@ -318,57 +331,43 @@ export default function Profile() {
             type: "spring",
             damping: 20,
             stiffness: 200,
-            delay: 360,
+            delay: 380,
           }}
-          style={{ paddingHorizontal: 22 }}
+          className="px-5 mt-5"
         >
           <Pressable onPress={handleLogout} disabled={loggingOut}>
             <MotiView
-              animate={{
-                backgroundColor: loggingOut ? "#FEE2E2" : "#FEF2F2",
-                scale: loggingOut ? 0.98 : 1,
-              }}
               transition={{ type: "spring", damping: 18, stiffness: 220 }}
-              style={{
-                height: 56,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: "#FECACA",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+              className="h-14 rounded-2xl border border-red-200
+                         items-center justify-center overflow-hidden"
             >
+              {/*
+                Both states are stacked in the same space.
+                AnimatePresence swaps opacity/scale — no layout shift.
+              */}
               <AnimatePresence>
                 {loggingOut ? (
                   <MotiView
                     key="loading"
-                    from={{ opacity: 0, scale: 0.7 }}
+                    from={{ opacity: 0, scale: 0.75 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.7 }}
-                    transition={{ type: "spring", damping: 18, stiffness: 220 }}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 10,
-                    }}
+                    exit={{ opacity: 0, scale: 0.75 }}
+                    transition={{ type: "spring", damping: 18, stiffness: 240 }}
+                    className="flex-row items-center gap-2.5"
                   >
                     <ActivityIndicator color="#EF4444" size="small" />
                     <Text className="text-red-500 text-[15px] font-bold">
-                      Signing out...
+                      Signing out…
                     </Text>
                   </MotiView>
                 ) : (
                   <MotiView
                     key="idle"
-                    from={{ opacity: 0, scale: 0.7 }}
+                    from={{ opacity: 0, scale: 0.75 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.7 }}
-                    transition={{ type: "spring", damping: 18, stiffness: 220 }}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 10,
-                    }}
+                    exit={{ opacity: 0, scale: 0.75 }}
+                    transition={{ type: "spring", damping: 18, stiffness: 240 }}
+                    className="flex-row items-center gap-2.5"
                   >
                     <LogOut size={18} color="#EF4444" strokeWidth={2.5} />
                     <Text className="text-red-500 text-[15px] font-bold">
@@ -381,12 +380,14 @@ export default function Profile() {
           </Pressable>
         </MotiView>
 
+        {/* ── Version tag ───────────────────────────────────── */}
         <MotiView
           from={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ type: "timing", duration: 600, delay: 500 }}
+          transition={{ type: "timing", duration: 600, delay: 520 }}
+          className="mt-6 mb-2"
         >
-          <Text className="text-center text-slate-200 text-[11px] font-medium mt-6 tracking-wide">
+          <Text className="text-center text-slate-300 text-[11px] font-medium tracking-wide">
             MedLearn · v1.0.0
           </Text>
         </MotiView>

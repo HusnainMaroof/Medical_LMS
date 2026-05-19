@@ -1,56 +1,117 @@
-
 // app/(professor)/_layout.tsx
+
 import { Tabs } from "expo-router";
 import { View, Text, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MotiView } from "moti";
+import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import {
   LayoutDashboard,
   Upload,
   BookPlus,
   Users,
   UserCircle,
+  LucideIcon,
 } from "lucide-react-native";
 
-const C = {
+const Theme = {
   bar: "#1C1C1E",
-  fabRing: "#141414",
   green: "#22C55E",
   muted: "#5A5A5E",
   white: "#FFFFFF",
 };
 
+// ── Tab Icon ──────────────────────────────────────────────────────────────────
+
+interface TabIconProps {
+  icon: LucideIcon;
+  label: string;
+  focused: boolean;
+}
+
 function TabIcon({
   icon: Icon,
   label,
   focused,
-}: {
-  icon: any;
-  label: string;
-  focused: boolean;
-}) {
+}: TabIconProps) {
+  const iconColor = focused ? Theme.white : Theme.muted;
+
   return (
-    <View style={{ alignItems: "center", justifyContent: "center", gap: 3 }}>
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", width: "100%", height: "100%" }}>
+      
+      {/* 1. THE FLOATING FAB BUBBLE & ICON */}
       <MotiView
-        animate={{ scale: focused ? 1.18 : 1 }}
-        transition={{ type: "spring", damping: 15, stiffness: 220 }}
+        animate={{
+          translateY: focused ? -22 : -2, 
+        }}
+        transition={{ type: "spring", damping: 16, stiffness: 220 }}
+        style={{
+          position: "absolute",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 10, 
+        }}
       >
-        <Icon
-          size={22}
-          color={focused ? C.green : C.muted}
-          strokeWidth={focused ? 2.5 : 1.8}
-        />
+        {/* Outer Ring & Green Center Bubble */}
+        <MotiView
+          animate={{
+            scale: focused ? 1 : 0.4,
+            opacity: focused ? 1 : 0,
+          }}
+          transition={{ type: "spring", damping: 16, stiffness: 220 }}
+          style={{
+            position: "absolute",
+            width: 56,
+            height: 56,
+            borderRadius: 28,
+            backgroundColor: Theme.bar, 
+            alignItems: "center",
+            justifyContent: "center",
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: 0.5,
+            shadowRadius: 12,
+            elevation: 12,
+          }}
+        >
+          <View
+            style={{
+              width: 46,
+              height: 46,
+              borderRadius: 23,
+              backgroundColor: Theme.green,
+            }}
+          />
+        </MotiView>
+
+        {/* The Icon Wrapper */}
+        <View style={{ position: "relative" }}>
+          <Icon
+            size={focused ? 24 : 22}
+            color={iconColor}
+            strokeWidth={focused ? 2.4 : 2}
+          />
+        </View>
       </MotiView>
+
+      {/* 2. THE TEXT LABEL */}
       <MotiView
-        animate={{ opacity: focused ? 1 : 0.5 }}
-        transition={{ type: "timing", duration: 180 }}
+        animate={{
+          translateY: focused ? 16 : 18, 
+          opacity: focused ? 1 : 0.5
+        }}
+        transition={{ type: "spring", damping: 16, stiffness: 220 }}
+        style={{ 
+          position: "absolute", 
+          zIndex: 20 
+        }} 
       >
         <Text
           style={{
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: focused ? "700" : "500",
-            color: focused ? C.green : C.muted,
-            letterSpacing: 0.2,
+            color: iconColor, 
+            letterSpacing: 0.3,
           }}
         >
           {label}
@@ -60,79 +121,40 @@ function TabIcon({
   );
 }
 
-function FABIcon({ focused }: { focused: boolean }) {
-  return (
-    <View style={{ alignItems: "center", justifyContent: "center", top: -22 }}>
-      <View
-        style={{
-          width: 62,
-          height: 62,
-          borderRadius: 31,
-          backgroundColor: C.fabRing,
-          alignItems: "center",
-          justifyContent: "center",
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.55,
-          shadowRadius: 12,
-          elevation: 18,
-        }}
-      >
-        <MotiView
-          animate={{
-            scale: focused ? 0.88 : 1,
-            rotate: focused ? "45deg" : "0deg",
-          }}
-          transition={{ type: "spring", damping: 13, stiffness: 200 }}
-          style={{
-            width: 50,
-            height: 50,
-            borderRadius: 25,
-            backgroundColor: C.green,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <BookPlus size={22} color={C.white} strokeWidth={2.4} />
-        </MotiView>
-      </View>
-    </View>
-  );
-}
+// ── Custom Tab Bar ────────────────────────────────────────────────────────────
 
-function CustomTabBar({ state, descriptors, navigation }: any) {
+function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
 
   return (
     <View
       style={{
-        paddingBottom: insets.bottom || 8,
+        position: "absolute",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        paddingBottom: insets.bottom || 12,
         backgroundColor: "transparent",
       }}
     >
       <View
         style={{
           flexDirection: "row",
-          backgroundColor: C.bar,
-          marginHorizontal: 14,
-          borderRadius: 30,
-          paddingHorizontal: 8,
-          paddingTop: 10,
-          paddingBottom: 10,
+          backgroundColor: Theme.bar,
+          marginHorizontal: 1, // Matched perfectly to your student layout
+          borderRadius: 10,    // Matched perfectly to your student layout
+          height: 74,          
           alignItems: "center",
-          justifyContent: "space-around",
-          overflow: "visible",
           shadowColor: "#000",
-          shadowOffset: { width: 0, height: -2 },
+          shadowOffset: { width: 0, height: 10 },
           shadowOpacity: 0.45,
-          shadowRadius: 18,
+          shadowRadius: 20,
           elevation: 22,
         }}
       >
-        {state.routes.map((route: any, index: number) => {
+        {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
           const focused = state.index === index;
-          const isFAB = route.name === "add-class";
 
           const onPress = () => {
             const event = navigation.emit({
@@ -145,25 +167,17 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
             }
           };
 
-          if (isFAB) {
-            return (
-              <Pressable
-                key={route.key}
-                onPress={onPress}
-                style={{ flex: 1, alignItems: "center" }}
-              >
-                <FABIcon focused={focused} />
-              </Pressable>
-            );
-          }
-
           return (
             <Pressable
               key={route.key}
               onPress={onPress}
-              style={{ flex: 1, alignItems: "center" }}
+              style={{ flex: 1, alignItems: "center", height: "100%", justifyContent: "center" }}
             >
-              {options.tabBarIcon?.({ focused, color: "", size: 22 })}
+              {options.tabBarIcon?.({
+                focused,
+                color: "",
+                size: 22,
+              })}
             </Pressable>
           );
         })}
@@ -171,6 +185,8 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
     </View>
   );
 }
+
+// ── Layout ────────────────────────────────────────────────────────────────────
 
 export default function ProfessorLayout() {
   return (
@@ -182,7 +198,11 @@ export default function ProfessorLayout() {
         name="dashboard"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon={LayoutDashboard} label="Home" focused={focused} />
+            <TabIcon
+              icon={LayoutDashboard}
+              label="Home"
+              focused={focused}
+            />
           ),
         }}
       />
@@ -191,7 +211,11 @@ export default function ProfessorLayout() {
         name="upload"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon={Upload} label="Upload" focused={focused} />
+            <TabIcon
+              icon={Upload}
+              label="Upload"
+              focused={focused}
+            />
           ),
         }}
       />
@@ -199,19 +223,25 @@ export default function ProfessorLayout() {
       <Tabs.Screen
         name="add-class"
         options={{
-          tabBarIcon: () => null,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon
+              icon={BookPlus}
+              label="Add"
+              focused={focused}
+            />
+          ),
         }}
       />
 
-      {/*
-        ✅ Use "students" — works because students/_layout.tsx exists.
-        ❌ Remove the old _layout_students.tsx file from your project entirely.
-      */}
       <Tabs.Screen
         name="students"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon={Users} label="Students" focused={focused} />
+            <TabIcon
+              icon={Users}
+              label="Students"
+              focused={focused}
+            />
           ),
         }}
       />
@@ -220,7 +250,11 @@ export default function ProfessorLayout() {
         name="profile"
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon={UserCircle} label="Profile" focused={focused} />
+            <TabIcon
+              icon={UserCircle}
+              label="Profile"
+              focused={focused}
+            />
           ),
         }}
       />

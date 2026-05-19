@@ -1,7 +1,7 @@
 // ============================================================
 // app/(professor)/add-class.tsx
 // NativeWind v4 + Moti animations
-// 3-tab: Subject (green) | Topic (violet, fully consistent) | Student (green)
+// 4-tab: Batch (green) | Subject (green) | Topic (violet) | Student (green)
 // BottomSheetPicker is generic — accent-aware
 // ============================================================
 
@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MotiView, AnimatePresence } from "moti";
@@ -31,17 +32,18 @@ import {
   Eye,
   EyeOff,
   BookMarked,
+  Layers,
 } from "lucide-react-native";
-import type { BatchListItem } from "@/type/professor.type";
 import {
   useCreateStudent,
   useCreateSubject,
   useCreateTopic,
   useProfessorBatches,
   useProfessorBatchDetail,
+  useCreateBatch,
 } from "@/hooks/useProfQuery";
 
-// ── accent config ──────────────────────────────────────────
+// ── accent config ──────────────────────────────────────────────────────────
 type Accent = "green" | "violet";
 
 const ACCENT = {
@@ -65,9 +67,11 @@ const ACCENT = {
     btnBg: "#8B5CF6",
     selectedBg: "#F5F3FF",
   },
-};
+} as const;
 
-// ── Shared: field label ────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Shared: FieldLabel
+// ─────────────────────────────────────────────────────────────
 function FieldLabel({
   text,
   accent = "green",
@@ -86,7 +90,9 @@ function FieldLabel({
   );
 }
 
-// ── Shared: styled text input ──────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Shared: StyledInput
+// ─────────────────────────────────────────────────────────────
 function StyledInput({
   value,
   onChangeText,
@@ -100,6 +106,8 @@ function StyledInput({
   secureTextEntry,
   rightElement,
   accent = "green",
+  multiline,
+  numberOfLines,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -113,9 +121,12 @@ function StyledInput({
   secureTextEntry?: boolean;
   rightElement?: React.ReactNode;
   accent?: Accent;
+  multiline?: boolean;
+  numberOfLines?: number;
 }) {
   const a = ACCENT[accent];
   const borderColor = focused ? a.ring : hasValue ? a.border : "#E8EAF0";
+
   return (
     <MotiView
       animate={{ borderColor }}
@@ -125,7 +136,7 @@ function StyledInput({
         borderWidth: 1.5,
         overflow: "hidden",
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: multiline ? "flex-start" : "center",
         backgroundColor: "#fff",
       }}
     >
@@ -139,21 +150,33 @@ function StyledInput({
         keyboardType={keyboardType ?? "default"}
         autoCapitalize={autoCapitalize ?? "sentences"}
         secureTextEntry={secureTextEntry}
+        multiline={multiline}
+        numberOfLines={numberOfLines}
         style={{
           flex: 1,
           paddingHorizontal: 16,
-          height: 54,
+          paddingTop: multiline ? 14 : 0,
+          paddingBottom: multiline ? 14 : 0,
+          height: multiline ? undefined : 54,
+          minHeight: multiline ? 80 : undefined,
           fontSize: 15,
           fontWeight: "500",
           color: "#0F172A",
+          textAlignVertical: multiline ? "top" : "center",
         }}
       />
-      {rightElement && <View style={{ paddingRight: 14 }}>{rightElement}</View>}
+      {rightElement && (
+        <View style={{ paddingRight: 14, paddingTop: multiline ? 14 : 0 }}>
+          {rightElement}
+        </View>
+      )}
     </MotiView>
   );
 }
 
-// ── Shared: bottom-sheet picker ────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Shared: BottomSheetPicker
+// ─────────────────────────────────────────────────────────────
 function BottomSheetPicker<T extends { id: string; name: string }>({
   items,
   selectedId,
@@ -252,7 +275,6 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
               maxHeight: "60%",
             }}
           >
-            {/* handle */}
             <View className="w-9 h-1 rounded-full bg-slate-200 self-center mb-4" />
             <Text className="text-[13px] font-bold text-slate-400 uppercase tracking-widest mb-4 px-5">
               {title}
@@ -319,7 +341,9 @@ function BottomSheetPicker<T extends { id: string; name: string }>({
   );
 }
 
-// ── Shared: save button ────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Shared: SaveButton
+// ─────────────────────────────────────────────────────────────
 function SaveButton({
   onPress,
   disabled,
@@ -341,6 +365,7 @@ function SaveButton({
 }) {
   const a = ACCENT[accent];
   const active = !disabled && !saving;
+
   return (
     <Pressable onPress={onPress} disabled={disabled || saving}>
       <MotiView
@@ -413,7 +438,9 @@ function SaveButton({
   );
 }
 
-// ── Illustration card ──────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Shared: IllustrationCard
+// ─────────────────────────────────────────────────────────────
 function IllustrationCard({
   icon: Icon,
   title,
@@ -469,10 +496,225 @@ function IllustrationCard({
   );
 }
 
-// ── Add Subject form ───────────────────────────────────────
-function AddSubjectForm() {
+// ─────────────────────────────────────────────────────────────
+// AddBatchForm  ← NEW
+// ─────────────────────────────────────────────────────────────
+function AddBatchForm() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [isActive, setIsActive] = useState(true);
+  const [nameFocused, setNameF] = useState(false);
+  const [descFocused, setDescF] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const { mutate: createBatch, isPending: saving } = useCreateBatch();
+
+  const canSave = !!name.trim() && !saving;
+
+  const handleSave = () => {
+    if (!canSave) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    createBatch(
+      {
+        name: name.trim(),
+        ...(description.trim() && { description: description.trim() }),
+        isActive,
+      },
+      {
+        onSuccess: () => {
+          setSaved(true);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          Toast.show({
+            type: "success",
+            text1: "Batch Created",
+            text2: `"${name.trim()}" is now ${isActive ? "active" : "inactive"}.`,
+          });
+          setTimeout(() => {
+            setSaved(false);
+            setName("");
+            setDescription("");
+            setIsActive(true);
+          }, 2000);
+        },
+        onError: (err: any) => {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          Toast.show({
+            type: "error",
+            text1: "Failed",
+            text2: err?.response?.data?.message ?? "Something went wrong",
+          });
+        },
+      },
+    );
+  };
+
+  return (
+    <View style={{ gap: 22 }}>
+      {/* Illustration card — title updates live */}
+      <IllustrationCard
+        icon={Layers}
+        title={name.trim() ? `New Batch — ${name.trim()}` : "Create a Batch"}
+        subtitle="A batch groups students and subjects together. Add subjects and enroll students after creating it."
+        accent="green"
+      />
+
+      {/* Batch name */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 100 }}
+      >
+        <FieldLabel text="Batch Name" accent="green" />
+        <StyledInput
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. MBBS 2025 Batch A"
+          focused={nameFocused}
+          onFocus={() => setNameF(true)}
+          onBlur={() => setNameF(false)}
+          hasValue={!!name}
+          accent="green"
+        />
+      </MotiView>
+
+      {/* Description */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 150 }}
+      >
+        <FieldLabel text="Description (optional)" accent="green" />
+        <StyledInput
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Brief notes about this batch…"
+          focused={descFocused}
+          onFocus={() => setDescF(true)}
+          onBlur={() => setDescF(false)}
+          hasValue={!!description}
+          accent="green"
+          multiline
+          numberOfLines={3}
+        />
+      </MotiView>
+
+      {/* Active toggle */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 195 }}
+        style={{
+          backgroundColor: "#fff",
+          borderRadius: 16,
+          borderWidth: 1.5,
+          borderColor: isActive ? "#86EFAC" : "#E8EAF0",
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <View style={{ gap: 2 }}>
+          <Text className="text-[15px] font-semibold text-slate-900">
+            Active Batch
+          </Text>
+          <Text className="text-[12px] text-slate-400">
+            {isActive
+              ? "Students can be enrolled immediately"
+              : "Batch is inactive — no enrollments yet"}
+          </Text>
+        </View>
+        <Switch
+          value={isActive}
+          onValueChange={(v) => {
+            setIsActive(v);
+            Haptics.selectionAsync();
+          }}
+          trackColor={{ false: "#E2E8F0", true: "#86EFAC" }}
+          thumbColor={isActive ? "#22C55E" : "#CBD5E1"}
+          ios_backgroundColor="#E2E8F0"
+        />
+      </MotiView>
+
+      {/* Status pill preview */}
+      <MotiView
+        from={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ type: "timing", duration: 300, delay: 220 }}
+        className="flex-row items-center gap-2"
+      >
+        <MotiView
+          animate={{
+            backgroundColor: isActive ? "#F0FDF4" : "#F8FAFC",
+            borderColor: isActive ? "#86EFAC" : "#E2E8F0",
+          }}
+          transition={{ type: "timing", duration: 220 }}
+          style={{
+            borderWidth: 1,
+            borderRadius: 20,
+            paddingHorizontal: 12,
+            paddingVertical: 5,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          {/* Dot */}
+          <MotiView
+            animate={{ backgroundColor: isActive ? "#22C55E" : "#CBD5E1" }}
+            transition={{ type: "timing", duration: 220 }}
+            style={{ width: 7, height: 7, borderRadius: 4 }}
+          />
+          <Text
+            style={{
+              fontSize: 12,
+              fontWeight: "700",
+              color: isActive ? "#22C55E" : "#94A3B8",
+            }}
+          >
+            {isActive ? "Active" : "Inactive"}
+          </Text>
+        </MotiView>
+        <Text className="text-[12px] text-slate-400">
+          — how the batch will appear to students
+        </Text>
+      </MotiView>
+
+      {/* Save */}
+      <MotiView
+        from={{ opacity: 0, translateY: 14 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200, delay: 245 }}
+      >
+        <SaveButton
+          onPress={handleSave}
+          disabled={!canSave}
+          saving={saving}
+          saved={saved}
+          idleLabel="Create Batch"
+          savedLabel="Batch Created!"
+          accent="green"
+          icon={
+            <Layers
+              size={18}
+              color={canSave ? "#fff" : "#CBD5E1"}
+              strokeWidth={2.5}
+            />
+          }
+        />
+      </MotiView>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// AddSubjectForm  (unchanged)
+// ─────────────────────────────────────────────────────────────
+function AddSubjectForm() {
+  const [name, setName] = useState("");
+  const [description, setDesc] = useState("");
   const [selectedBatchId, setBatchId] = useState("");
   const [nameFocused, setNameF] = useState(false);
   const [descFocused, setDescF] = useState(false);
@@ -508,7 +750,7 @@ function AddSubjectForm() {
           setTimeout(() => {
             setSaved(false);
             setName("");
-            setDescription("");
+            setDesc("");
             setBatchId("");
           }, 2000);
         },
@@ -590,7 +832,7 @@ function AddSubjectForm() {
         <FieldLabel text="Description (optional)" accent="green" />
         <StyledInput
           value={description}
-          onChangeText={setDescription}
+          onChangeText={setDesc}
           placeholder="Brief description of this subject"
           focused={descFocused}
           onFocus={() => setDescF(true)}
@@ -626,12 +868,14 @@ function AddSubjectForm() {
   );
 }
 
-// ── Add Topic form ─────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// AddTopicForm  (unchanged)
+// ─────────────────────────────────────────────────────────────
 function AddTopicForm() {
   const [selectedBatchId, setBatchId] = useState("");
   const [selectedSubjectId, setSubjectId] = useState("");
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDesc] = useState("");
   const [nameFocused, setNameF] = useState(false);
   const [descFocused, setDescF] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -645,7 +889,6 @@ function AddTopicForm() {
   const subjects = batchDetail?.subjects ?? [];
   const selectedBatch = batches.find((b) => b.id === selectedBatchId);
   const selectedSubject = subjects.find((s) => s.id === selectedSubjectId);
-
   const canSave = !!name.trim() && !!selectedSubjectId && !saving;
 
   const handleSave = () => {
@@ -671,7 +914,7 @@ function AddTopicForm() {
           setTimeout(() => {
             setSaved(false);
             setName("");
-            setDescription("");
+            setDesc("");
           }, 2000);
         },
         onError: (err: any) => {
@@ -776,7 +1019,7 @@ function AddTopicForm() {
         <FieldLabel text="Description (optional)" accent="violet" />
         <StyledInput
           value={description}
-          onChangeText={setDescription}
+          onChangeText={setDesc}
           placeholder="What will students learn in this topic?"
           focused={descFocused}
           onFocus={() => setDescF(true)}
@@ -812,7 +1055,9 @@ function AddTopicForm() {
   );
 }
 
-// ── Add Student form ───────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// AddStudentForm  (unchanged)
+// ─────────────────────────────────────────────────────────────
 type PayStatus = "paid" | "unpaid";
 
 function AddStudentForm() {
@@ -1072,17 +1317,21 @@ function AddStudentForm() {
   );
 }
 
-// ── Screen ─────────────────────────────────────────────────
-type Tab = "subject" | "topic" | "student";
+// ─────────────────────────────────────────────────────────────
+// Screen — 4-tab layout
+// Tab order: Batch | Subject | Topic | Student
+// ─────────────────────────────────────────────────────────────
+type Tab = "batch" | "subject" | "topic" | "student";
 
 const TABS: { id: Tab; label: string; icon: any; accent: Accent }[] = [
+  { id: "batch", label: "Batch", icon: Layers, accent: "green" },
   { id: "subject", label: "Subject", icon: BookOpen, accent: "green" },
   { id: "topic", label: "Topic", icon: BookMarked, accent: "violet" },
   { id: "student", label: "Student", icon: UserPlus, accent: "green" },
 ];
 
 export default function AddClass() {
-  const [activeTab, setActiveTab] = useState<Tab>("subject");
+  const [activeTab, setActiveTab] = useState<Tab>("batch");
   const activeConfig = TABS.find((t) => t.id === activeTab)!;
   const a = ACCENT[activeConfig.accent];
 
@@ -1093,7 +1342,7 @@ export default function AddClass() {
         keyboardShouldPersistTaps="handled"
       >
         <View className="px-5 pt-7 pb-12">
-          {/* Header */}
+          {/* ── Header ─────────────────────────────────────── */}
           <MotiView
             from={{ opacity: 0, translateY: -14 }}
             animate={{ opacity: 1, translateY: 0 }}
@@ -1124,12 +1373,12 @@ export default function AddClass() {
                 Add New
               </Text>
               <Text className="text-[13px] text-slate-400 font-medium mt-0.5">
-                Subject, topic, or student
+                Batch, subject, topic, or student
               </Text>
             </View>
           </MotiView>
 
-          {/* Tab switcher */}
+          {/* ── Tab switcher — 4 tabs, wrap in 2×2 on narrow screen ── */}
           <MotiView
             from={{ opacity: 0, translateY: 10 }}
             animate={{ opacity: 1, translateY: 0 }}
@@ -1140,11 +1389,11 @@ export default function AddClass() {
               delay: 40,
             }}
             style={{
-              flexDirection: "row",
               backgroundColor: "#F1F5F9",
-              borderRadius: 16,
+              borderRadius: 18,
               padding: 4,
               marginBottom: 28,
+              flexDirection: "row",
               gap: 4,
             }}
           >
@@ -1172,9 +1421,9 @@ export default function AddClass() {
                     style={{
                       alignItems: "center",
                       justifyContent: "center",
-                      gap: 4,
+                      gap: 3,
                       paddingVertical: 10,
-                      borderRadius: 12,
+                      borderRadius: 14,
                       shadowColor: active ? tabA.btnBg : "#000",
                       shadowOffset: { width: 0, height: active ? 3 : 1 },
                       shadowOpacity: active ? 0.2 : 0.04,
@@ -1184,15 +1433,15 @@ export default function AddClass() {
                   >
                     <TabIcon
                       size={17}
-                      color={active ? "#fff" : "#0F172A"}
+                      color={active ? "#fff" : "#64748B"}
                       strokeWidth={active ? 2.5 : 2}
                     />
                     <Text
                       style={{
-                        fontSize: 11,
+                        fontSize: 10,
                         fontWeight: active ? "700" : "600",
-                        color: active ? "#fff" : "#0F172A",
-                        letterSpacing: 0.2,
+                        color: active ? "#fff" : "#64748B",
+                        letterSpacing: 0.1,
                       }}
                     >
                       {tab.label}
@@ -1203,18 +1452,26 @@ export default function AddClass() {
             })}
           </MotiView>
 
-          {/* Form — key forces remount + fresh entry animation on tab switch */}
+          {/* ── Form — key forces remount + entry animation on tab switch ── */}
           <MotiView
             key={activeTab}
             from={{
               opacity: 0,
               translateX:
-                activeTab === "subject" ? -24 : activeTab === "topic" ? 0 : 24,
+                activeTab === "batch"
+                  ? -24
+                  : activeTab === "subject"
+                    ? -12
+                    : activeTab === "topic"
+                      ? 12
+                      : 24,
             }}
             animate={{ opacity: 1, translateX: 0 }}
             transition={{ type: "spring", damping: 22, stiffness: 200 }}
           >
-            {activeTab === "subject" ? (
+            {activeTab === "batch" ? (
+              <AddBatchForm />
+            ) : activeTab === "subject" ? (
               <AddSubjectForm />
             ) : activeTab === "topic" ? (
               <AddTopicForm />

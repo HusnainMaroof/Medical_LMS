@@ -1,25 +1,36 @@
 // ============================================================
-// apis/client.ts
-// Changes:
-//   1. Imports getStoredRefreshToken from auth.store
-//   2. Refresh call sends { refreshToken } in body (no cookie)
-//   3. updateToken called with correct new signature
-//      (accessToken, refreshToken, user)
+// apis/client.ts — PRODUCTION FIXED VERSION
+//
+// Root cause of logout bug:
+// Multiple concurrent 401s each triggered their own refresh.
+// Second refresh used the already-rotated (old) token →
+// backend detected "reuse" → wiped session → forced logout.
+//
+// Fix: a single refresh lock + promise queue.
+// Only ONE refresh ever runs at a time.
+// All other 401 requests wait for it, then retry with the
+// new token. No backend changes needed.
 // ============================================================
 
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import * as Application from "expo-application";
 import { Platform } from "react-native";
+
 import {
   getStoredToken,
   getStoredRefreshToken,
   getStoredDeviceId,
   storeDeviceId,
 } from "../store/auth.store";
-import type { RefreshResponse } from "../type/auth.type";
 
-export const BASE_URL =
-  "https://medical-lms-backend-77c2.onrender.com/api";
+import type { RefreshResponse } from "../type/auth.type";
+let node_env = "dev";
+
+let prodUrl = "https://medical-lms-backend-77c2.onrender.com/api";
+let DevUrl = "http://192.168.18.105:5000/api";
+
+export const BASE_URL = node_env === "dev" ? DevUrl : prodUrl;
+
 // ── Device ID init ────────────────────────────────────────────
 export const initDeviceId = async (): Promise<void> => {
   if (getStoredDeviceId()) return;
@@ -44,43 +55,47 @@ export const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+// ── Refresh lock state ────────────────────────────────────────
+// isRefreshing: true while a refresh call is in-flight.
+// failedQueue:  requests that arrived while refresh was running.
+//               They resolve/reject once the refresh settles.
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (token: string) => void;
+  reject: (err: unknown) => void;
+}> = [];
+
+// Drain the queue after refresh succeeds or fails.
+const processQueue = (error: unknown, token: string | null) => {
+  failedQueue.forEach((p) => {
+    if (error) {
+      p.reject(error);
+    } else {
+      p.resolve(token!);
+    }
+  });
+  failedQueue = [];
+};
+
 // ── Request interceptor ───────────────────────────────────────
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const token = getStoredToken();
     const deviceId = getStoredDeviceId();
 
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-    if (deviceId) config.headers["X-Device-ID"] = deviceId;
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (deviceId) {
+      config.headers["X-Device-ID"] = deviceId;
+    }
 
     return config;
   },
   (error) => Promise.reject(error),
 );
 
-// ── Response interceptor — 401 handling ───────────────────────
-let isRefreshing = false;
-
-interface QueueItem {
-  resolve: (value: unknown) => void;
-  reject: (reason?: unknown) => void;
-  config: InternalAxiosRequestConfig;
-}
-
-let failedQueue: QueueItem[] = [];
-
-const processQueue = (error: AxiosError | null, token: string | null): void => {
-  failedQueue.forEach(({ resolve, reject, config }) => {
-    if (error) {
-      reject(error);
-    } else {
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      resolve(api(config));
-    }
-  });
-  failedQueue = [];
-};
-
+// ── Response interceptor ──────────────────────────────────────
 api.interceptors.response.use(
   (response) => response,
 
@@ -89,59 +104,72 @@ api.interceptors.response.use(
       _retry?: boolean;
     };
 
+    // Only handle 401 errors; let everything else pass through.
     if (error.response?.status !== 401 || originalRequest._retry) {
       return Promise.reject(error);
     }
 
+    // ── A refresh is already running — queue this request ──────
     if (isRefreshing) {
       return new Promise((resolve, reject) => {
-        failedQueue.push({ resolve, reject, config: originalRequest });
+        failedQueue.push({
+          resolve: (token: string) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+            resolve(api(originalRequest));
+          },
+          reject,
+        });
       });
     }
 
+    // ── This is the FIRST 401 — start the refresh ──────────────
     originalRequest._retry = true;
     isRefreshing = true;
 
-    try {
-      const storedRefreshToken = getStoredRefreshToken();
+    const storedRefreshToken = getStoredRefreshToken();
 
-      if (!storedRefreshToken) {
-        // No refresh token stored — force login
-        const { useAuthStore } = await import("../store/auth.store");
-        useAuthStore.getState().clearAuth();
-        return Promise.reject(error);
-      }
-
-      // Send refreshToken in body — React Native has no cookie jar
-      const { data } = await api.post<RefreshResponse>("/auth/refresh", {
-        refreshToken: storedRefreshToken,
-      });
-
+    if (!storedRefreshToken) {
+      isRefreshing = false;
+      processQueue(error, null);
       const { useAuthStore } = await import("../store/auth.store");
-      useAuthStore.getState().updateToken(
-        data.accessToken,
-        data.refreshToken, // ← rotate stored refresh token
-        data.user,
+      useAuthStore.getState().clearAuth();
+      return Promise.reject(error);
+    }
+
+    try {
+      // IMPORTANT: use plain axios (not `api`) to avoid
+      // triggering this interceptor recursively.
+      const deviceId = getStoredDeviceId();
+      const { data } = await axios.post<RefreshResponse>(
+        `${BASE_URL}/auth/refresh`,
+        { refreshToken: storedRefreshToken },
+        // Forward device ID so backend device-check passes.
+        deviceId ? { headers: { "X-Device-ID": deviceId } } : undefined,
       );
 
+      // Persist the new token pair + user to MMKV.
+      const { useAuthStore } = await import("../store/auth.store");
+      useAuthStore
+        .getState()
+        .updateToken(data.accessToken, data.refreshToken, data.user);
+
+      // Unblock all queued requests with the new access token.
       processQueue(null, data.accessToken);
 
+      // Retry the original request that triggered the 401.
       originalRequest.headers.Authorization = `Bearer ${data.accessToken}`;
       return api(originalRequest);
-    } catch (refreshError: unknown) {
-      const e = refreshError as {
-        response?: { data?: unknown; status?: number };
-      };
-      console.log("[Refresh] FAILED status:", e?.response?.status);
-      console.log("[Refresh] FAILED data:", JSON.stringify(e?.response?.data));
-
-      processQueue(refreshError as AxiosError, null);
+    } catch (refreshError) {
+      // Refresh itself failed (token truly expired / reuse detected).
+      // Drain queue with error so callers know the session is dead.
+      processQueue(refreshError, null);
 
       const { useAuthStore } = await import("../store/auth.store");
       useAuthStore.getState().clearAuth();
 
       return Promise.reject(refreshError);
     } finally {
+      // Always release the lock, no matter what happened.
       isRefreshing = false;
     }
   },

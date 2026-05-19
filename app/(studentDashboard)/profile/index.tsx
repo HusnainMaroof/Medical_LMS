@@ -1,17 +1,18 @@
 /**
  * app/(studentDashboard)/profile/index.tsx
  *
- * FIXES:
- *   1. Account Info → 2×2 grid cards
- *   2. Logout order:
- *        logoutApi()  (best-effort, ignore 401)
- *        → clearAllStudentStorage()  (wipe MMKV: completed/downloaded/progress)
- *        → wipeStudent()             (wipe Zustand student store + MMKV student-store)
- *        → clearAuth()               (sets user=null → RouteGuard fires → login)
- *        RouteGuard handles router.replace("/(auth)/login") automatically.
- *        No router.replace() here — avoids double navigation race.
- *   3. LogoutOverlay blocks UI during async logoutApi() call
- *   4. Removed mock data dependency
+ * Rules:
+ *  - NativeWind v4: className on every RN primitive
+ *  - Moti: from/animate/transition are JS props, never className
+ *  - inline style={} ONLY for:
+ *      • iOS shadow (Platform.select)
+ *      • Moti animate/from/transition values
+ *      • Truly dynamic hex colors computed at runtime (accent+opacity trick)
+ *  - No Dimensions.get() at module level
+ *  - No `as any` casts — typed axios error extraction
+ *  - Each password field has its own visibility toggle state
+ *  - Logout: logoutApi → clearAllStudentStorage → wipeStudent → clearAuth
+ *    RouteGuard handles navigation — no router.replace() here
  */
 
 import React, { useState } from "react";
@@ -24,7 +25,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Dimensions,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MotiView } from "moti";
@@ -51,12 +52,38 @@ import { useStudentStore } from "@/store/student.store";
 import { useAuthStore } from "@/store/auth.store";
 import { logoutApi } from "@/apis/auth.apis";
 import { clearAllStudentStorage } from "@/utils/storage";
+// Fix: correct filename is useStudentQuery.ts, not useStdQuery.ts
 import { useChangePassword, useStudentProfile } from "@/hooks/useStdQuery";
 
-const CARD_W = (Dimensions.get("window").width - 40 - 10) / 2;
+// ─────────────────────────────────────────────────────────────
+// Icon color constants — Lucide needs raw hex, not className
+// ─────────────────────────────────────────────────────────────
+const IC = {
+  indigo: "#6366F1",
+  cyan: "#06B6D4",
+  amber: "#F59E0B",
+  green: "#10B981",
+  red: "#EF4444",
+  muted: "#9CA3AF",
+  white: "#FFFFFF",
+} as const;
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// Typed axios error extraction — replaces `as any`
+// ─────────────────────────────────────────────────────────────
+interface AxiosLike {
+  response?: { data?: { message?: string } };
+  message?: string;
+}
 
+function extractMessage(err: unknown): string {
+  const e = err as AxiosLike;
+  return e?.response?.data?.message ?? e?.message ?? "Something went wrong.";
+}
+
+// ─────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────
 function formatDate(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString("en-US", {
@@ -79,8 +106,11 @@ function initials(name: string): string {
     .join("");
 }
 
-// ─── LogoutOverlay ────────────────────────────────────────────────────────────
-
+// ─────────────────────────────────────────────────────────────
+// LogoutOverlay
+// Blocks interaction during the async logoutApi() call.
+// Uses Modal (always renders above everything, no z-index fight).
+// ─────────────────────────────────────────────────────────────
 function LogoutOverlay({ visible }: { visible: boolean }) {
   return (
     <Modal
@@ -89,51 +119,27 @@ function LogoutOverlay({ visible }: { visible: boolean }) {
       visible={visible}
       statusBarTranslucent
     >
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: "rgba(0,0,0,0.55)",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+      <View className="flex-1 bg-black/50 items-center justify-center">
         <MotiView
           from={{ opacity: 0, scale: 0.88 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ type: "spring", damping: 18, stiffness: 220 }}
-          style={{
-            backgroundColor: "#fff",
-            borderRadius: 24,
-            paddingHorizontal: 36,
-            paddingVertical: 32,
-            alignItems: "center",
-            width: 220,
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 8 },
-            shadowOpacity: 0.18,
-            shadowRadius: 20,
-            elevation: 14,
-          }}
+          // Shadow must be inline — NativeWind doesn't expose iOS shadow props
+          style={Platform.select({
+            ios: {
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 8 },
+              shadowOpacity: 0.18,
+              shadowRadius: 20,
+            },
+          })}
+          className="bg-white rounded-3xl px-9 py-8 items-center w-56 elevation-xl"
         >
-          <ActivityIndicator size="large" color="#6366F1" />
-          <Text
-            style={{
-              color: "#111827",
-              fontWeight: "700",
-              fontSize: 15,
-              marginTop: 16,
-            }}
-          >
+          <ActivityIndicator size="large" color={IC.indigo} />
+          <Text className="text-gray-900 font-bold text-[15px] mt-4">
             Signing out…
           </Text>
-          <Text
-            style={{
-              color: "#9CA3AF",
-              fontSize: 12,
-              marginTop: 4,
-              textAlign: "center",
-            }}
-          >
+          <Text className="text-gray-400 text-xs mt-1 text-center">
             Clearing your session
           </Text>
         </MotiView>
@@ -142,8 +148,12 @@ function LogoutOverlay({ visible }: { visible: boolean }) {
   );
 }
 
-// ─── InfoGridCard ─────────────────────────────────────────────────────────────
-
+// ─────────────────────────────────────────────────────────────
+// InfoGridCard
+// 2×2 grid — flex layout, no Dimensions.get()
+// accent is a raw hex — used for icon bg tint (hex+"18" trick)
+// that dynamic concatenation must stay inline
+// ─────────────────────────────────────────────────────────────
 interface InfoGridCardProps {
   icon: React.ReactNode;
   label: string;
@@ -164,59 +174,46 @@ function InfoGridCard({
       from={{ opacity: 0, translateY: 10 }}
       animate={{ opacity: 1, translateY: 0 }}
       transition={{ type: "timing", duration: 320, delay: index * 70 }}
-      style={{
-        width: CARD_W,
-        backgroundColor: "#fff",
-        borderRadius: 20,
-        padding: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 3,
-      }}
+      // flex: 1 + minWidth forces 2-column wrap without Dimensions
+      // "~45%" = slightly less than half to account for gap
+      style={{ width: "47%", flexShrink: 0 }}
     >
       <View
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 12,
-          backgroundColor: accent + "18",
-          alignItems: "center",
-          justifyContent: "center",
-          marginBottom: 12,
-        }}
+        style={Platform.select({
+          ios: {
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.06,
+            shadowRadius: 8,
+          },
+        })}
+        className="bg-white rounded-[20px] p-4 elevation-sm"
       >
-        {icon}
+        {/* Dynamic opacity bg can't be a NW class — accent is runtime hex */}
+        <View
+          style={{ backgroundColor: accent + "18" }}
+          className="w-[38px] h-[38px] rounded-xl items-center justify-center mb-3"
+        >
+          {icon}
+        </View>
+        <Text className="text-gray-400 text-[11px] font-semibold mb-1 tracking-wide">
+          {label}
+        </Text>
+        <Text
+          className="text-gray-900 text-[13px] font-bold leading-[18px]"
+          numberOfLines={2}
+        >
+          {value}
+        </Text>
       </View>
-      <Text
-        style={{
-          color: "#9CA3AF",
-          fontSize: 11,
-          fontWeight: "600",
-          marginBottom: 4,
-          letterSpacing: 0.2,
-        }}
-      >
-        {label}
-      </Text>
-      <Text
-        style={{
-          color: "#111827",
-          fontSize: 13,
-          fontWeight: "700",
-          lineHeight: 18,
-        }}
-        numberOfLines={2}
-      >
-        {value}
-      </Text>
     </MotiView>
   );
 }
 
-// ─── EnrollmentCard ───────────────────────────────────────────────────────────
-
+// ─────────────────────────────────────────────────────────────
+// EnrollmentCard
+// Left border color is dynamic (paid=green / unpaid=amber)
+// ─────────────────────────────────────────────────────────────
 interface EnrollmentCardProps {
   batchName: string;
   paymentStatus: "paid" | "unpaid";
@@ -229,93 +226,121 @@ function EnrollmentCard({
   index,
 }: EnrollmentCardProps) {
   const isPaid = paymentStatus === "paid";
-  const color  = isPaid ? "#10B981" : "#F59E0B";
+  const color = isPaid ? IC.green : IC.amber;
 
   return (
     <MotiView
       from={{ opacity: 0, translateY: 10 }}
       animate={{ opacity: 1, translateY: 0 }}
       transition={{ type: "timing", duration: 320, delay: index * 70 }}
-      style={{
-        backgroundColor: "#fff",
-        borderRadius: 16,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-        marginBottom: 8,
-        flexDirection: "row",
-        alignItems: "center",
-        borderLeftWidth: 4,
-        borderLeftColor: color,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        elevation: 2,
-      }}
+      className="mb-2"
     >
       <View
-        style={{
-          width: 36,
-          height: 36,
-          borderRadius: 10,
-          backgroundColor: color + "18",
-          alignItems: "center",
-          justifyContent: "center",
-          marginRight: 12,
-        }}
+        style={[
+          // borderLeftColor is dynamic — must stay inline
+          { borderLeftWidth: 4, borderLeftColor: color },
+          Platform.select({
+            ios: {
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.05,
+              shadowRadius: 4,
+            },
+          }),
+        ]}
+        className="bg-white rounded-2xl px-4 py-3.5 flex-row items-center elevation-xs"
       >
-        <BookOpen size={18} color={color} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text
-          style={{
-            color: "#111827",
-            fontSize: 13,
-            fontWeight: "600",
-            marginBottom: 2,
-          }}
-          numberOfLines={2}
+        {/* Icon bg tint — dynamic hex, must be inline */}
+        <View
+          style={{ backgroundColor: color + "18" }}
+          className="w-9 h-9 rounded-[10px] items-center justify-center mr-3"
         >
-          {batchName}
-        </Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <CreditCard size={11} color={color} />
-          <Text style={{ color, fontSize: 11, fontWeight: "700" }}>
-            {isPaid ? "Paid" : "Unpaid"}
+          <BookOpen size={18} color={color} />
+        </View>
+
+        <View className="flex-1">
+          <Text
+            className="text-gray-900 text-[13px] font-semibold mb-0.5"
+            numberOfLines={2}
+          >
+            {batchName}
           </Text>
+          <View className="flex-row items-center gap-1">
+            <CreditCard size={11} color={color} />
+            <Text style={{ color }} className="text-[11px] font-bold">
+              {isPaid ? "Paid" : "Unpaid"}
+            </Text>
+          </View>
         </View>
       </View>
     </MotiView>
   );
 }
 
-// ─── SectionTitle ─────────────────────────────────────────────────────────────
-
+// ─────────────────────────────────────────────────────────────
+// SectionTitle
+// ─────────────────────────────────────────────────────────────
 function SectionTitle({ title }: { title: string }) {
   return (
-    <Text
-      style={{
-        color: "#111827",
-        fontSize: 15,
-        fontWeight: "700",
-        marginBottom: 12,
-        marginTop: 24,
-      }}
-    >
+    <Text className="text-gray-900 text-[15px] font-bold mb-3 mt-6">
       {title}
     </Text>
   );
 }
 
-// ─── ChangePasswordForm ───────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// PasswordField
+// Each field gets its own show/hide state — shared state was a bug
+// ─────────────────────────────────────────────────────────────
+interface PasswordFieldProps {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}
 
+function PasswordField({ label, value, onChange }: PasswordFieldProps) {
+  const [show, setShow] = useState(false);
+
+  return (
+    <View className="mb-3">
+      <Text className="text-gray-400 text-[11px] font-semibold mb-1.5 tracking-wide">
+        {label}
+      </Text>
+      <View className="flex-row items-center bg-gray-50 rounded-xl px-4 py-3 border border-gray-200">
+        <TextInput
+          className="flex-1 text-gray-900 text-sm p-0"
+          value={value}
+          onChangeText={onChange}
+          secureTextEntry={!show}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholderTextColor={IC.muted}
+          placeholder="••••••••"
+        />
+        <TouchableOpacity
+          onPress={() => setShow((v) => !v)}
+          className="ml-2"
+          hitSlop={8}
+        >
+          {show ? (
+            <EyeOff size={16} color={IC.muted} />
+          ) : (
+            <Eye size={16} color={IC.muted} />
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// ChangePasswordForm
+// ─────────────────────────────────────────────────────────────
 function ChangePasswordForm() {
-  const [current,     setCurrent]     = useState("");
-  const [next,        setNext]        = useState("");
-  const [confirm,     setConfirm]     = useState("");
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNext,    setShowNext]    = useState(false);
-  const [localError,  setLocalError]  = useState("");
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [localError, setLocalError] = useState("");
 
   const { mutate, isPending, isSuccess, isError, error, reset } =
     useChangePassword();
@@ -323,6 +348,7 @@ function ChangePasswordForm() {
   const handleSubmit = () => {
     setLocalError("");
     reset();
+
     if (!current || !next || !confirm) {
       setLocalError("All fields are required.");
       return;
@@ -335,6 +361,7 @@ function ChangePasswordForm() {
       setLocalError("Passwords do not match.");
       return;
     }
+
     mutate(
       { currentPassword: current, newPassword: next },
       {
@@ -347,134 +374,58 @@ function ChangePasswordForm() {
     );
   };
 
-  const fields = [
-    {
-      label:      "Current password",
-      value:      current,
-      setter:     setCurrent,
-      show:       showCurrent,
-      toggleShow: () => setShowCurrent((v) => !v),
-    },
-    {
-      label:      "New password",
-      value:      next,
-      setter:     setNext,
-      show:       showNext,
-      toggleShow: () => setShowNext((v) => !v),
-    },
-    {
-      label:      "Confirm new password",
-      value:      confirm,
-      setter:     setConfirm,
-      show:       showNext,
-      toggleShow: () => setShowNext((v) => !v),
-    },
-  ];
-
   return (
     <MotiView
       from={{ opacity: 0, translateY: -8 }}
       animate={{ opacity: 1, translateY: 0 }}
       transition={{ type: "timing", duration: 300 }}
-      style={{
-        backgroundColor: "#fff",
-        borderRadius: 16,
-        padding: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        elevation: 2,
-      }}
+      style={Platform.select({
+        ios: {
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.05,
+          shadowRadius: 4,
+        },
+      })}
+      className="bg-white rounded-2xl p-4 mb-2 elevation-xs"
     >
-      {fields.map((field, i) => (
-        <View key={field.label} style={{ marginBottom: i < 2 ? 12 : 0 }}>
-          <Text
-            style={{
-              color: "#9CA3AF",
-              fontSize: 11,
-              fontWeight: "600",
-              marginBottom: 6,
-            }}
-          >
-            {field.label}
-          </Text>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: "#F9FAFB",
-              borderRadius: 12,
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-              borderWidth: 1,
-              borderColor: "#E5E7EB",
-            }}
-          >
-            <TextInput
-              style={{ flex: 1, color: "#111827", fontSize: 14, padding: 0 }}
-              value={field.value}
-              onChangeText={field.setter}
-              secureTextEntry={!field.show}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholderTextColor="#9CA3AF"
-              placeholder="••••••••"
-            />
-            <TouchableOpacity onPress={field.toggleShow} style={{ marginLeft: 8 }}>
-              {field.show ? (
-                <EyeOff size={16} color="#9CA3AF" />
-              ) : (
-                <Eye size={16} color="#9CA3AF" />
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      ))}
+      <PasswordField
+        label="Current password"
+        value={current}
+        onChange={setCurrent}
+      />
+      <PasswordField label="New password" value={next} onChange={setNext} />
+      <PasswordField
+        label="Confirm new password"
+        value={confirm}
+        onChange={setConfirm}
+      />
 
+      {/* Error banner */}
       {(localError || isError) && (
         <MotiView
           from={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ type: "timing", duration: 200 }}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            backgroundColor: "#FEF2F2",
-            borderRadius: 12,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            marginTop: 12,
-          }}
+          className="flex-row items-center gap-2 bg-red-50 rounded-xl px-3 py-2.5 mt-1 mb-1"
         >
-          <AlertCircle size={14} color="#EF4444" />
-          <Text style={{ color: "#EF4444", fontSize: 12, flex: 1 }}>
-            {localError ||
-              (error as any)?.response?.data?.message ||
-              "Something went wrong."}
+          <AlertCircle size={14} color={IC.red} />
+          <Text className="text-red-500 text-xs flex-1">
+            {localError || extractMessage(error)}
           </Text>
         </MotiView>
       )}
 
+      {/* Success banner */}
       {isSuccess && (
         <MotiView
           from={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ type: "timing", duration: 200 }}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            backgroundColor: "#ECFDF5",
-            borderRadius: 12,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            marginTop: 12,
-          }}
+          className="flex-row items-center gap-2 bg-emerald-50 rounded-xl px-3 py-2.5 mt-1 mb-1"
         >
-          <CheckCircle2 size={14} color="#10B981" />
-          <Text style={{ color: "#10B981", fontSize: 12 }}>
+          <CheckCircle2 size={14} color={IC.green} />
+          <Text className="text-emerald-600 text-xs">
             Password changed successfully.
           </Text>
         </MotiView>
@@ -483,125 +434,93 @@ function ChangePasswordForm() {
       <TouchableOpacity
         onPress={handleSubmit}
         disabled={isPending}
-        style={{
-          backgroundColor: "#6366F1",
-          borderRadius: 12,
-          paddingVertical: 13,
-          marginTop: 16,
-          alignItems: "center",
-          opacity: isPending ? 0.7 : 1,
-        }}
+        className="bg-indigo-500 rounded-xl py-3.5 mt-4 items-center active:opacity-80"
+        style={{ opacity: isPending ? 0.7 : 1 }}
       >
         {isPending ? (
-          <ActivityIndicator size="small" color="#fff" />
+          <ActivityIndicator size="small" color={IC.white} />
         ) : (
-          <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700" }}>
-            Update password
-          </Text>
+          <Text className="text-white text-sm font-bold">Update password</Text>
         )}
       </TouchableOpacity>
     </MotiView>
   );
 }
 
-// ─── Screen ───────────────────────────────────────────────────────────────────
-
+// ─────────────────────────────────────────────────────────────
+// ProfileScreen — main export
+// ─────────────────────────────────────────────────────────────
 export default function ProfileScreen() {
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [loggingOut,   setLoggingOut]   = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const { data: profile, isLoading, isError, refetch } = useStudentProfile();
 
   const wipeStudent = useStudentStore((s) => s.wipe);
-  const clearAuth   = useAuthStore((s) => s.clearAuth);
+  const clearAuth = useAuthStore((s) => s.clearAuth);
 
-  // ── Logout ──────────────────────────────────────────────────────────────────
+  // ── Logout ────────────────────────────────────────────────────────────────
   //
-  // Order matters:
-  //   1. Show overlay immediately (blocks interaction)
-  //   2. logoutApi()              — tell server to invalidate refresh token
-  //                                 ignore errors (network offline = still logout)
-  //   3. clearAllStudentStorage() — wipe MMKV: completed/downloaded/progress
-  //   4. wipeStudent()            — wipe Zustand student store + student-store MMKV
-  //   5. clearAuth()              — sets user=null in Zustand + removes tokens from MMKV
-  //                                 RouteGuard detects user=null → router.replace("/(auth)/login")
-  //   6. setLoggingOut(false)     — overlay hides (component may already be unmounted)
+  // Execution order:
+  //   1. setLoggingOut(true)       — show overlay, block interaction
+  //   2. logoutApi()               — tell server to invalidate refresh token
+  //                                  catch: offline or expired = still proceed
+  //   3. clearAllStudentStorage()  — wipe MMKV: completed/downloaded/progress
+  //   4. wipeStudent()             — wipe Zustand student store + student-store MMKV
+  //   5. clearAuth()               — user=null in Zustand + wipes tokens from MMKV
+  //                                  RouteGuard detects user=null → navigates to login
+  //   6. setLoggingOut(false)      — release overlay (component may already be gone)
   //
-  // NO router.replace() here — RouteGuard handles it.
-  // This avoids the race condition where our replace and RouteGuard's replace conflict.
+  // No router.replace() here — RouteGuard owns navigation.
+  // This prevents the double-navigation race condition.
 
   const handleLogout = () => {
-    Alert.alert(
-      "Log out",
-      "Are you sure you want to log out?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Log out",
-          style: "destructive",
-          onPress: async () => {
-            setLoggingOut(true);
-            try {
-              await logoutApi(); // POST /api/auth/logout — best effort
-            } catch {
-              // Network offline or token already expired — continue logout anyway
-            } finally {
-              clearAllStudentStorage(); // wipe all 3 MMKV stores (sync)
-              wipeStudent();            // wipe Zustand + student-store MMKV (sync)
-              clearAuth();              // user = null → RouteGuard fires (sync)
-              // Don't setLoggingOut(false) — component unmounts when RouteGuard
-              // navigates. Setting state on unmounted component is harmless in
-              // React Native but we avoid it for cleanliness.
-            }
-          },
+    Alert.alert("Log out", "Are you sure you want to log out?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Log out",
+        style: "destructive",
+        onPress: async () => {
+          setLoggingOut(true);
+          try {
+            await logoutApi();
+          } catch {
+            // Network offline or token already expired — proceed anyway
+          } finally {
+            clearAllStudentStorage(); // sync
+            wipeStudent(); // sync
+            clearAuth(); // sync — triggers RouteGuard
+            setLoggingOut(false); // safe even if component unmounts
+          }
         },
-      ],
-    );
+      },
+    ]);
   };
 
-  // ── Loading ────────────────────────────────────────────────────────────────
+  // ── Loading ──────────────────────────────────────────────────────────────
   if (isLoading) {
     return (
-      <SafeAreaView
-        style={{ flex: 1, backgroundColor: "#F9FAFB", alignItems: "center", justifyContent: "center" }}
-      >
-        <ActivityIndicator size="large" color="#6366F1" />
-        <Text style={{ color: "#9CA3AF", fontSize: 13, marginTop: 12 }}>
-          Loading profile…
-        </Text>
+      <SafeAreaView className="flex-1 bg-slate-50 items-center justify-center">
+        <ActivityIndicator size="large" color={IC.indigo} />
+        <Text className="text-gray-400 text-[13px] mt-3">Loading profile…</Text>
       </SafeAreaView>
     );
   }
 
-  // ── Error ──────────────────────────────────────────────────────────────────
+  // ── Error ────────────────────────────────────────────────────────────────
   if (isError || !profile) {
     return (
-      <SafeAreaView
-        style={{ flex: 1, backgroundColor: "#F9FAFB", alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}
-      >
-        <AlertCircle size={40} color="#EF4444" />
-        <Text
-          style={{ color: "#374151", fontSize: 15, fontWeight: "600", marginTop: 12, textAlign: "center" }}
-        >
+      <SafeAreaView className="flex-1 bg-slate-50 items-center justify-center px-8">
+        <AlertCircle size={40} color={IC.red} />
+        <Text className="text-gray-700 text-[15px] font-semibold mt-3 text-center">
           Could not load profile
         </Text>
         <TouchableOpacity
           onPress={() => refetch()}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            marginTop: 20,
-            backgroundColor: "#6366F1",
-            paddingHorizontal: 20,
-            paddingVertical: 10,
-            borderRadius: 99,
-          }}
+          className="flex-row items-center gap-2 mt-5 bg-indigo-500 px-5 py-2.5 rounded-full"
         >
-          <RefreshCw size={15} color="#fff" />
-          <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>
-            Retry
-          </Text>
+          <RefreshCw size={15} color={IC.white} />
+          <Text className="text-white text-[13px] font-semibold">Retry</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -609,113 +528,102 @@ export default function ProfileScreen() {
 
   const isActive = profile.status === "active";
 
+  // Info grid data — icon color is dynamic per card, must pass as prop
   const infoCards = [
     {
-      icon:   <Hash size={17} color="#6366F1" />,
-      label:  "Student Code",
-      value:  profile.studentCode,
-      accent: "#6366F1",
+      icon: <Hash size={17} color={IC.indigo} />,
+      label: "Student Code",
+      value: profile.studentCode,
+      accent: IC.indigo,
     },
     {
-      icon:   <Mail size={17} color="#06B6D4" />,
-      label:  "Email",
-      value:  profile.email,
-      accent: "#06B6D4",
+      icon: <Mail size={17} color={IC.cyan} />,
+      label: "Email",
+      value: profile.email,
+      accent: IC.cyan,
     },
     {
-      icon:   <Calendar size={17} color="#F59E0B" />,
-      label:  "Member Since",
-      value:  formatDate(profile.createdAt),
-      accent: "#F59E0B",
+      icon: <Calendar size={17} color={IC.amber} />,
+      label: "Member Since",
+      value: formatDate(profile.createdAt),
+      accent: IC.amber,
     },
     {
-      icon: isActive
-        ? <ShieldCheck size={17} color="#10B981" />
-        : <ShieldAlert size={17} color="#EF4444" />,
-      label:  "Status",
-      value:  isActive ? "Active" : "Suspended",
-      accent: isActive ? "#10B981" : "#EF4444",
+      icon: isActive ? (
+        <ShieldCheck size={17} color={IC.green} />
+      ) : (
+        <ShieldAlert size={17} color={IC.red} />
+      ),
+      label: "Status",
+      value: isActive ? "Active" : "Suspended",
+      accent: isActive ? IC.green : IC.red,
     },
-  ];
+  ] as const;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#F9FAFB" }}>
+    <SafeAreaView className="flex-1 bg-slate-50">
       <LogoutOverlay visible={loggingOut} />
 
       <ScrollView
-        style={{ flex: 1 }}
+        className="flex-1"
         contentContainerStyle={{ paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Avatar hero ───────────────────────────────────────────────── */}
+        {/* ── Avatar hero ──────────────────────────────────────────── */}
         <MotiView
           from={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ type: "timing", duration: 400 }}
-          style={{
-            alignItems: "center",
-            paddingTop: 32,
-            paddingBottom: 28,
-            paddingHorizontal: 20,
-            backgroundColor: "#fff",
-          }}
+          className="items-center pt-8 pb-7 px-5 bg-white"
         >
+          {/* Avatar circle — bg color is dynamic (active/suspended) */}
           <View
-            style={{
-              width: 80,
-              height: 80,
-              borderRadius: 40,
-              backgroundColor: isActive ? "#6366F1" : "#9CA3AF",
-              alignItems: "center",
-              justifyContent: "center",
-              marginBottom: 12,
-            }}
+            style={{ backgroundColor: isActive ? IC.indigo : IC.muted }}
+            className="w-20 h-20 rounded-full items-center justify-center mb-3"
           >
-            <Text style={{ color: "#fff", fontSize: 28, fontWeight: "800" }}>
+            <Text className="text-white text-[28px] font-extrabold">
               {initials(profile.fullName)}
             </Text>
           </View>
 
-          <Text style={{ color: "#111827", fontSize: 20, fontWeight: "700" }}>
+          <Text className="text-gray-900 text-xl font-bold">
             {profile.fullName}
           </Text>
-          <Text style={{ color: "#9CA3AF", fontSize: 13, marginTop: 2 }}>
+          <Text className="text-gray-400 text-[13px] mt-0.5">
             {profile.email}
           </Text>
 
+          {/* Status pill — bg and text color are dynamic */}
           <View
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              marginTop: 10,
-              paddingHorizontal: 12,
-              paddingVertical: 5,
-              borderRadius: 99,
-              backgroundColor: isActive ? "#10B981" + "15" : "#EF4444" + "15",
+              backgroundColor: isActive ? IC.green + "18" : IC.red + "18",
             }}
+            className="flex-row items-center gap-1.5 mt-2.5 px-3 py-[5px] rounded-full"
           >
             {isActive ? (
-              <ShieldCheck size={13} color="#10B981" />
+              <ShieldCheck size={13} color={IC.green} />
             ) : (
-              <ShieldAlert size={13} color="#EF4444" />
+              <ShieldAlert size={13} color={IC.red} />
             )}
             <Text
-              style={{
-                color: isActive ? "#10B981" : "#EF4444",
-                fontSize: 12,
-                fontWeight: "700",
-              }}
+              style={{ color: isActive ? IC.green : IC.red }}
+              className="text-xs font-bold"
             >
               {isActive ? "Active account" : "Suspended"}
             </Text>
           </View>
         </MotiView>
 
-        <View style={{ paddingHorizontal: 20 }}>
-          {/* ── Account info grid ─────────────────────────────────────── */}
+        <View className="px-5">
+          {/* ── Account info 2×2 grid ─────────────────────────────── */}
           <SectionTitle title="Account Info" />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+
+          {/*
+           * flex-row + flex-wrap + gap achieves the 2-column grid.
+           * Each card is 47% wide — no Dimensions.get() needed.
+           * The remaining ~6% is distributed as gap between cards.
+           */}
+          <View className="flex-row flex-wrap gap-[10px]">
             {infoCards.map((card, i) => (
               <InfoGridCard
                 key={card.label}
@@ -728,7 +636,7 @@ export default function ProfileScreen() {
             ))}
           </View>
 
-          {/* ── Enrollments ─────────────────────────────────────────────── */}
+          {/* ── Enrollments ────────────────────────────────────────── */}
           {profile.enrollments.length > 0 && (
             <>
               <SectionTitle
@@ -745,75 +653,48 @@ export default function ProfileScreen() {
             </>
           )}
 
-          {/* ── Security ────────────────────────────────────────────────── */}
+          {/* ── Security ───────────────────────────────────────────── */}
           <SectionTitle title="Security" />
 
+          {/* Change password toggle row */}
           <TouchableOpacity
             onPress={() => setPasswordOpen((v) => !v)}
             activeOpacity={0.85}
-            style={{
-              backgroundColor: "#fff",
-              borderRadius: 16,
-              paddingHorizontal: 16,
-              paddingVertical: 14,
-              flexDirection: "row",
-              alignItems: "center",
-              marginBottom: 8,
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 1 },
-              shadowOpacity: 0.05,
-              shadowRadius: 4,
-              elevation: 2,
-            }}
+            style={Platform.select({
+              ios: {
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.05,
+                shadowRadius: 4,
+              },
+            })}
+            className="bg-white rounded-2xl px-4 py-3.5 flex-row items-center mb-2 elevation-xs"
           >
-            <View
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                backgroundColor: "#EEF2FF",
-                alignItems: "center",
-                justifyContent: "center",
-                marginRight: 12,
-              }}
-            >
-              <Lock size={17} color="#6366F1" />
+            <View className="w-9 h-9 rounded-[10px] bg-indigo-50 items-center justify-center mr-3">
+              <Lock size={17} color={IC.indigo} />
             </View>
-            <Text
-              style={{ color: "#111827", fontSize: 13, fontWeight: "600", flex: 1 }}
-            >
+            <Text className="text-gray-900 text-[13px] font-semibold flex-1">
               Change Password
             </Text>
             {passwordOpen ? (
-              <ChevronUp size={18} color="#9CA3AF" />
+              <ChevronUp size={18} color={IC.muted} />
             ) : (
-              <ChevronDown size={18} color="#9CA3AF" />
+              <ChevronDown size={18} color={IC.muted} />
             )}
           </TouchableOpacity>
 
+          {/* Collapsible password form */}
           {passwordOpen && <ChangePasswordForm />}
 
-          {/* ── Logout ──────────────────────────────────────────────────── */}
-          <View style={{ marginTop: 24, marginBottom: 8 }}>
+          {/* ── Logout ─────────────────────────────────────────────── */}
+          <View className="mt-6 mb-2">
             <TouchableOpacity
               onPress={handleLogout}
               activeOpacity={0.85}
-              style={{
-                backgroundColor: "#FEF2F2",
-                borderWidth: 1,
-                borderColor: "#FECACA",
-                borderRadius: 16,
-                paddingVertical: 16,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 10,
-              }}
+              className="bg-red-50 border border-red-200 rounded-2xl py-4 flex-row items-center justify-center gap-2.5"
             >
-              <LogOut size={18} color="#EF4444" />
-              <Text style={{ color: "#EF4444", fontSize: 14, fontWeight: "700" }}>
-                Log Out
-              </Text>
+              <LogOut size={18} color={IC.red} />
+              <Text className="text-red-500 text-sm font-bold">Log Out</Text>
             </TouchableOpacity>
           </View>
         </View>
